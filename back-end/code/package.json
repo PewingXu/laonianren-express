@@ -71,10 +71,6 @@
           "!**/__pycache__/**",
           "!**/*.pyc"
         ]
-      },
-      {
-        "from": "build",
-        "to": "build"
       }
     ],
     "win": {
