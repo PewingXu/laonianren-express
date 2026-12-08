@@ -25,8 +25,9 @@ class BackendBridge {
     // 在本地开发中，直接使用 localhost
     const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
-      this.backendUrl = 'ws://localhost:19999';
-      this.httpUrl = 'http://localhost:19245';
+      // 后端只监听 127.0.0.1，这里直接用 IP，避免 Windows 上 localhost 解析到 ::1 连不上
+      this.backendUrl = 'ws://127.0.0.1:19999';
+      this.httpUrl = 'http://127.0.0.1:19245';
     } else {
       // 沙盒环境：使用暴露的端口域名
       // 从当前hostname推导后端地址（替换端口前缀）
@@ -34,6 +35,11 @@ class BackendBridge {
       this.backendUrl = `wss://19999-${baseHost}`;
       this.httpUrl = `https://19245-${baseHost}`;
     }
+
+    // 本地 API 令牌：后端只接受携带 X-App-Token 的请求（WS 走查询参数）。
+    // 启动时向 /auth/token 领取（仅本机可读）；后端重启后令牌会变，收到 401 时自动重取。
+    this._token = '';
+    this._tokenPromise = null;
     
     // 事件监听器
     this._listeners = {
@@ -89,6 +95,44 @@ class BackendBridge {
     }
   }
 
+  /* ─── 本地 API 令牌 ─── */
+  /**
+   * 领取令牌；后端重启后令牌会重新生成，force=true 时强制重取。
+   */
+  _loadToken(force = false) {
+    if (!force && this._token) return Promise.resolve(this._token);
+    if (!force && this._tokenPromise) return this._tokenPromise;
+    this._tokenPromise = fetch(`${this.httpUrl}/auth/token`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => {
+        this._token = (j && j.data && j.data.token) || '';
+        return this._token;
+      })
+      .catch(() => {
+        this._token = '';
+        this._tokenPromise = null; // 允许下次重试
+        return '';
+      });
+    return this._tokenPromise;
+  }
+
+  /**
+   * 带令牌的请求封装：自动附加 X-App-Token；遇到 401（后端重启令牌变化）自动重取后重试一次。
+   */
+  async _fetch(path, options = {}) {
+    const token = await this._loadToken();
+    const withToken = (tk) => ({
+      ...options,
+      headers: { ...(options.headers || {}), ...(tk ? { 'X-App-Token': tk } : {}) },
+    });
+    let res = await fetch(`${this.httpUrl}${path}`, withToken(token));
+    if (res.status === 401) {
+      const fresh = await this._loadToken(true);
+      if (fresh) res = await fetch(`${this.httpUrl}${path}`, withToken(fresh));
+    }
+    return res;
+  }
+
   /* ─── 连接管理 ─── */
   connect(url) {
     if (url) this.backendUrl = url;
@@ -97,9 +141,18 @@ class BackendBridge {
       this.disconnect();
     }
 
+    // 先取令牌再连接：后端只接受带令牌的 WS 连接
+    this._loadToken()
+      .then((token) => this._openSocket(token))
+      .catch(() => this._openSocket(''));
+  }
+
+  _openSocket(token) {
     try {
+      const sep = this.backendUrl.includes('?') ? '&' : '?';
+      const wsUrl = token ? `${this.backendUrl}${sep}token=${encodeURIComponent(token)}` : this.backendUrl;
       console.log(`[BackendBridge] Connecting to ${this.backendUrl}...`);
-      this.ws = new WebSocket(this.backendUrl);
+      this.ws = new WebSocket(wsUrl);
 
       this.ws.onopen = () => {
         this.isConnected = true;
@@ -151,22 +204,22 @@ class BackendBridge {
 
   /* ─── HTTP API 调用 ─── */
   async getPort() {
-    const res = await fetch(`${this.httpUrl}/getPort`);
+    const res = await this._fetch(`/getPort`);
     return res.json();
   }
 
   async connPort() {
-    const res = await fetch(`${this.httpUrl}/connPort`);
+    const res = await this._fetch(`/connPort`);
     return res.json();
   }
 
   async rescanPort() {
-    const res = await fetch(`${this.httpUrl}/rescanPort`);
+    const res = await this._fetch(`/rescanPort`);
     return res.json();
   }
 
   async setActiveMode(mode) {
-    const res = await fetch(`${this.httpUrl}/setActiveMode`, {
+    const res = await this._fetch(`/setActiveMode`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode }),
@@ -179,7 +232,7 @@ class BackendBridge {
    * @param {string} region - 'guangzhou' | 'beijing'
    */
   async setRegion(region) {
-    const res = await fetch(`${this.httpUrl}/setRegion`, {
+    const res = await this._fetch(`/setRegion`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ region }),
@@ -193,7 +246,7 @@ class BackendBridge {
    * @param {object} config - { filterEnabled, filterThreshold, filterMinArea, optimizeEnabled, optimizeBad, optimizeGood }
    */
   async setFootFilter(mode, config) {
-    const res = await fetch(`${this.httpUrl}/setFootFilter`, {
+    const res = await this._fetch(`/setFootFilter`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode, config }),
@@ -202,12 +255,12 @@ class BackendBridge {
   }
 
   async getFootFilter() {
-    const res = await fetch(`${this.httpUrl}/getFootFilter`);
+    const res = await this._fetch(`/getFootFilter`);
     return res.json();
   }
 
   async tareGrip() {
-    const res = await fetch(`${this.httpUrl}/tareGrip`, {
+    const res = await this._fetch(`/tareGrip`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
@@ -216,7 +269,7 @@ class BackendBridge {
   }
 
   async clearGripBaseline() {
-    const res = await fetch(`${this.httpUrl}/clearGripBaseline`, {
+    const res = await this._fetch(`/clearGripBaseline`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
@@ -225,7 +278,7 @@ class BackendBridge {
   }
 
   async startCol({ name, assessmentId, sampleType, date, colName }) {
-    const res = await fetch(`${this.httpUrl}/startCol`, {
+    const res = await this._fetch(`/startCol`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, assessmentId, sample_type: sampleType, date, colName }),
@@ -234,12 +287,12 @@ class BackendBridge {
   }
 
   async endCol() {
-    const res = await fetch(`${this.httpUrl}/endCol`);
+    const res = await this._fetch(`/endCol`);
     return res.json();
   }
 
   async getColHistory() {
-    const res = await fetch(`${this.httpUrl}/getColHistory`);
+    const res = await this._fetch(`/getColHistory`);
     return res.json();
   }
 
@@ -251,7 +304,7 @@ class BackendBridge {
    * @returns {Promise<object>} { code, data: { render_data: { left, right, activeHand } }, msg }
    */
   async getGripReport(params = {}) {
-    const res = await fetch(`${this.httpUrl}/getHandPdf`, {
+    const res = await this._fetch(`/getHandPdf`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -265,7 +318,7 @@ class BackendBridge {
    * @returns {Promise<object>} { code, data: { render_data }, msg }
    */
   async getStandingReport(params = {}) {
-    const res = await fetch(`${this.httpUrl}/getDbHeatmap`, {
+    const res = await this._fetch(`/getDbHeatmap`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -279,7 +332,7 @@ class BackendBridge {
    * @returns {Promise<object>} { code, data: { render_data }, msg }
    */
   async getGaitReport(params = {}) {
-    const res = await fetch(`${this.httpUrl}/getFootPdf`, {
+    const res = await this._fetch(`/getFootPdf`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -293,7 +346,7 @@ class BackendBridge {
    * @returns {Promise<object>} { code, data: { render_data }, msg }
    */
   async getSitStandReport(params = {}) {
-    const res = await fetch(`${this.httpUrl}/getSitAndFootPdf`, {
+    const res = await this._fetch(`/getSitAndFootPdf`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -307,7 +360,7 @@ class BackendBridge {
    * @returns {Promise<object>} { code, data: { render_data }, msg }
    */
   async generateReportFromRaw(params = {}) {
-    const res = await fetch(`${this.httpUrl}/generateReportFromRaw`, {
+    const res = await this._fetch(`/generateReportFromRaw`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -321,7 +374,7 @@ class BackendBridge {
    * @returns {Promise<object>} { code, data: { fileName, filePath, rowCount, dataKeys }, msg }
    */
   async exportCsv(params = {}) {
-    const res = await fetch(`${this.httpUrl}/exportCsv`, {
+    const res = await this._fetch(`/exportCsv`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -345,7 +398,7 @@ class BackendBridge {
    * @param {object} params - { patientInfo, institution, assessments }
    */
   async saveHistory(params = {}) {
-    const res = await fetch(`${this.httpUrl}/api/history/save`, {
+    const res = await this._fetch(`/api/history/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -358,7 +411,7 @@ class BackendBridge {
    * @param {object} params - { keyword, date, page, pageSize }
    */
   async listHistory(params = {}) {
-    const res = await fetch(`${this.httpUrl}/api/history/list`, {
+    const res = await this._fetch(`/api/history/list`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -371,7 +424,7 @@ class BackendBridge {
    * @param {string} id - 记录ID
    */
   async getHistory(id) {
-    const res = await fetch(`${this.httpUrl}/api/history/get`, {
+    const res = await this._fetch(`/api/history/get`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id }),
@@ -384,7 +437,7 @@ class BackendBridge {
    * @param {string} id - 记录ID
    */
   async deleteHistory(id) {
-    const res = await fetch(`${this.httpUrl}/api/history/delete`, {
+    const res = await this._fetch(`/api/history/delete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id }),
@@ -396,7 +449,7 @@ class BackendBridge {
    * 清空所有历史记录
    */
   async clearHistory() {
-    const res = await fetch(`${this.httpUrl}/api/history/clear`, {
+    const res = await this._fetch(`/api/history/clear`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -404,7 +457,7 @@ class BackendBridge {
   }
 
   async bindKey(key) {
-    const res = await fetch(`${this.httpUrl}/bindKey`, {
+    const res = await this._fetch(`/bindKey`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ key }),

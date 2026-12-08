@@ -3,6 +3,7 @@ const { configureLogging } = require('../util/configureLogging')
 configureLogging('progress')
 
 const express = require('express')
+const crypto = require('crypto')
 const os = require('os')
 const fs = require('fs')
 const path = require('path')
@@ -60,6 +61,42 @@ function ensureSeedFile(src, dest) {
 }
 
 ensureDirSync(storageBase)
+
+// ── 本地 API 令牌 ─────────────────────────────────────────────
+// 目的：19245/19999 只对本机开放，并且必须携带令牌，避免同一局域网内的其它机器、
+// 或浏览器里的其它网页直接读写评估数据。令牌来源优先级：
+//   1) 环境变量 APP_API_TOKEN（Electron 主进程注入，测试时也可用）
+//   2) storageBase/auth-token 文件（首次自动生成，仅本机可读）
+const API_TOKEN_FILE = path.join(storageBase, 'auth-token')
+function loadOrCreateApiToken() {
+  const fromEnv = typeof process.env.APP_API_TOKEN === 'string' ? process.env.APP_API_TOKEN.trim() : ''
+  if (fromEnv) return fromEnv
+  try {
+    if (fs.existsSync(API_TOKEN_FILE)) {
+      const saved = fs.readFileSync(API_TOKEN_FILE, 'utf8').trim()
+      if (saved) return saved
+    }
+  } catch (e) {
+    console.warn('[auth] 读取令牌失败:', e.message)
+  }
+  const token = crypto.randomBytes(24).toString('hex')
+  try {
+    fs.writeFileSync(API_TOKEN_FILE, token, { mode: 0o600 })
+  } catch (e) {
+    console.warn('[auth] 写入令牌失败:', e.message)
+  }
+  return token
+}
+const API_TOKEN = loadOrCreateApiToken()
+// 只放行本机页面（开发时 Vite 的 localhost:5173、打包后 127.0.0.1:2999）
+const LOCAL_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
+
+function safeEqual(a, b) {
+  const ba = Buffer.from(String(a || ''))
+  const bb = Buffer.from(String(b || ''))
+  if (ba.length !== bb.length) return false
+  try { return crypto.timingSafeEqual(ba, bb) } catch { return false }
+}
 
 const bundledConfigPath = path.join(bundledBase, 'config.txt')
 const dbPath = path.join(storageBase, 'db')
@@ -651,9 +688,38 @@ const ORIGIN = 'https://sensor.bodyta.com';
 // });
 
 
-app.use(cors());
+// CORS：只允许本机页面（开发时 Vite、打包后 127.0.0.1:2999）。
+// 无 Origin 的请求（curl、Electron 主进程、本机脚本）放行，其余跨站来源一律不回 CORS 头。
+app.use(cors({
+  origin(origin, cb) {
+    if (!origin) return cb(null, true)
+    if (LOCAL_ORIGIN_RE.test(origin)) return cb(null, true)
+    cb(null, false)
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'X-App-Token', 'Authorization', 'X-Requested-With'],
+  maxAge: 600,
+}));
 app.use(express.json({ limit: '200mb' }));
 app.use(express.urlencoded({ limit: '200mb', extended: true }));
+
+// 令牌领取接口：仅本机可读，页面启动时用它换取后续请求所需的令牌
+app.get('/auth/token', (req, res) => {
+  const ip = String(req.ip || req.socket?.remoteAddress || '').replace(/^::ffff:/, '')
+  if (ip !== '127.0.0.1' && ip !== '::1') {
+    return res.status(403).json(new HttpResult(1, {}, 'forbidden'))
+  }
+  res.set('Cache-Control', 'no-store')
+  res.json(new HttpResult(0, { token: API_TOKEN }, 'success'))
+})
+
+// 其余所有接口必须携带令牌：请求头 X-App-Token，或查询参数 token（WebSocket / 调试用）
+app.use((req, res, next) => {
+  if (req.method === 'OPTIONS') return next()
+  const supplied = req.get('x-app-token') || (req.query && req.query.token)
+  if (safeEqual(supplied, API_TOKEN)) return next()
+  res.status(401).json(new HttpResult(1, {}, 'unauthorized'))
+})
 
 // serial.txt cache
 function resolveSerialPath(preferExisting = true) {
@@ -3475,13 +3541,26 @@ function safeParseJSON(str) {
 // ==================== 历史记录模块结束 ====================
 
 
-const httpServer = app.listen(port, () => {
+// 只监听本机回环地址：局域网内的其它机器无法直接访问（此前默认绑定 0.0.0.0）
+const httpServer = app.listen(port, '127.0.0.1', () => {
   process.send?.({ type: 'ready', port });
-  console.log(`Example app listening on port ${port}`)
+  console.log(`Example app listening on http://127.0.0.1:${port}`)
 })
 
 
-const server = new WebSocket.Server({ port: 19999 });
+const server = new WebSocket.Server({
+  host: '127.0.0.1',
+  port: 19999,
+  // 浏览器无法给 WS 设置请求头，令牌通过查询参数传入：ws://127.0.0.1:19999?token=...
+  verifyClient: (info) => {
+    try {
+      const url = new URL(info.req.url || '/', 'http://127.0.0.1')
+      if (safeEqual(url.searchParams.get('token'), API_TOKEN)) return true
+    } catch {}
+    console.warn('[ws] 拒绝未授权连接:', info.origin || info.req.socket?.remoteAddress || '')
+    return false
+  },
+});
 
 // 进程退出时清理所有端口和连接
 function cleanupAndExit() {

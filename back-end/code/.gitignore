@@ -13,3 +13,5 @@
 /pdf
 /OneStep
 /client/node_modules
+# 本机 API 令牌(运行时自动生成)
+auth-token
