@@ -261,9 +261,9 @@ export default function SitStandAssessment() {
           name: patientInfo?.name || 'test',
           date: new Date().toISOString().split('T')[0],
         });
-        console.log('[SitStand] startCol 成功, assessmentId:', aid);
+        console.log('[SitStand] startCol succeeded, assessmentId:', aid);
       } catch (e) {
-        console.warn('[SitStand] startCol 失败:', e.message);
+        console.warn('[SitStand] startCol failed:', e.message);
       }
     }
 
@@ -301,7 +301,7 @@ export default function SitStandAssessment() {
     const collectName = patientInfo?.name || 'test';
     // 结束采集、落库；报告不在此处生成，改为入队，采完4项回首页统一生成
     if (isBackendMode) {
-      try { await backendBridge.endCol(); } catch (e) { console.warn('[SitStand] endCol 失败:', e.message); }
+      try { await backendBridge.endCol(); } catch (e) { console.warn('[SitStand] endCol failed:', e.message); }
     }
     enqueueReport('sitstand', async () => {
       const resp = await backendBridge.getSitStandReport({

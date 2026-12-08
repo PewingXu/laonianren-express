@@ -353,10 +353,10 @@ export default function StandingAssessment() {
 
   // 同步滤波/优化参数到后端（数据源头处理）
   useEffect(() => {
-    backendBridge.setFootFilter('standing', { filterEnabled, filterThreshold: standingFilterThreshold, filterMinArea: standingFilterMinArea }).catch(e => console.warn('设置静态滤波失败:', e));
+    backendBridge.setFootFilter('standing', { filterEnabled, filterThreshold: standingFilterThreshold, filterMinArea: standingFilterMinArea }).catch(e => console.warn('failed to set standing filter:', e));
   }, [filterEnabled, standingFilterThreshold, standingFilterMinArea]);
   useEffect(() => {
-    backendBridge.setFootFilter('standing', { optimizeEnabled, optimizeBad: standingOptimizeBad, optimizeGood: standingOptimizeGood }).catch(e => console.warn('设置静态优化失败:', e));
+    backendBridge.setFootFilter('standing', { optimizeEnabled, optimizeBad: standingOptimizeBad, optimizeGood: standingOptimizeGood }).catch(e => console.warn('failed to set standing optimization:', e));
   }, [optimizeEnabled, standingOptimizeBad, standingOptimizeGood]);
 
   // 粒子系统共用参数
@@ -512,7 +512,7 @@ export default function StandingAssessment() {
       const ok = await serialService.connect();
       if (!ok) setDeviceStatus('disconnected');
     } catch (err) {
-      console.error('连接失败:', err);
+      console.error('connection failed:', err);
       setDeviceStatus('disconnected');
     }
   }, [handleSerialData, stopSimulation]);
@@ -587,9 +587,9 @@ export default function StandingAssessment() {
       try {
         const resp = await fetch('/standing_sim_data.json');
         simDataRef.current = await resp.json();
-        console.log(`[模拟] 加载真实数据: ${simDataRef.current.length} 帧`);
+        console.log(`[simulation] loading real data: ${simDataRef.current.length} frames`);
       } catch (err) {
-        console.error('[模拟] 加载数据失败，使用随机数据:', err);
+        console.error('[simulation] failed to load data, using random data:', err);
         simDataRef.current = null;
       }
     }
@@ -648,7 +648,7 @@ export default function StandingAssessment() {
 
     // 设置脚垫模式
     backendBridge.setActiveMode(standMode).then(() => {
-      console.log(`[StandingAssessment] 已设置后端模式 mode=${standMode}（地区=${region}，主数据源=${standFoot}）`);
+      console.log(`[StandingAssessment] backend mode set: mode=${standMode} (region=${region}, primary source=${standFoot})`);
     }).catch(e => console.error('[StandingAssessment] setActiveMode failed:', e));
 
     setIsBackendMode(true);
@@ -671,7 +671,7 @@ export default function StandingAssessment() {
       setIsBackendMode(false);
     };
 
-    console.log('[StandingAssessment] 后端数据通道已建立');
+    console.log('[StandingAssessment] backend data channel established');
 
     return () => {
       if (backendCleanupRef.current) {
@@ -711,9 +711,9 @@ export default function StandingAssessment() {
           name: patientInfo?.name || 'test',
           date: new Date().toISOString().split('T')[0],
         });
-        console.log('[Standing] startCol 成功, assessmentId:', aid);
+        console.log('[Standing] startCol succeeded, assessmentId:', aid);
       } catch (e) {
-        console.warn('[Standing] startCol 失败:', e.message);
+        console.warn('[Standing] startCol failed:', e.message);
       }
     }
 
@@ -748,19 +748,19 @@ export default function StandingAssessment() {
           assessmentId: assessmentIdRef.current,
         });
         if (resp?.code === 0 && resp?.data?.render_data) {
-          console.log('[StandingAssessment] 第一阶段后端报告数据已获取:', resp.data);
+          console.log('[StandingAssessment] phase-1 backend report data received:', resp.data);
           setBaseStandingReportData(resp.data.render_data);
           return resp.data.render_data;
         }
-        console.warn('[StandingAssessment] 后端报告接口返回异常，回退到前端算法:', resp?.msg);
+        console.warn('[StandingAssessment] backend report API returned an error, falling back to frontend algorithm:', resp?.msg);
       }
     } catch (e) {
-      console.warn('[StandingAssessment] 后端报告接口调用失败，回退到前端算法:', e.message);
+      console.warn('[StandingAssessment] backend report API call failed, falling back to frontend algorithm:', e.message);
     }
 
     if (collectedFrames.current.length > 0) {
       const report = generateFootReport(collectedFrames.current);
-      console.log('第一阶段分析报告:', report);
+      console.log('phase-1 analysis report:', report);
       setBaseStandingReportData(report);
       return report;
     }
@@ -786,9 +786,9 @@ export default function StandingAssessment() {
       if (isBackendMode) {
         try {
           await backendBridge.endCol();
-          console.log('[Standing] 第一阶段 endCol 成功，数据已全部写入');
+          console.log('[Standing] phase-1 endCol succeeded, all data written');
         } catch (e) {
-          console.warn('[Standing] endCol 失败:', e.message);
+          console.warn('[Standing] endCol failed:', e.message);
         }
       }
     }
@@ -869,7 +869,7 @@ export default function StandingAssessment() {
         try {
           await backendBridge.endCol();
         } catch (e) {
-          console.warn('[Standing] 重新采集前 endCol 失败:', e.message);
+          console.warn('[Standing] endCol before recapture failed:', e.message);
         }
       }
       collectedFrames.current = [];
@@ -884,7 +884,7 @@ export default function StandingAssessment() {
       try {
         await backendBridge.endCol();
       } catch (e) {
-        console.warn('[Standing] 无法完成时 endCol 失败:', e.message);
+        console.warn('[Standing] endCol on unable-to-complete failed:', e.message);
       }
     }
     advanceAfterStageResult(false);

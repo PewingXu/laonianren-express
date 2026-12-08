@@ -51,7 +51,7 @@ export async function idbGetAll() {
       req.onerror = () => reject(req.error);
     });
   } catch (e) {
-    console.warn('[idbStore] idbGetAll 失败，返回空:', e?.message || e);
+    console.warn('[idbStore] idbGetAll failed, returning empty:', e?.message || e);
     return [];
   }
 }

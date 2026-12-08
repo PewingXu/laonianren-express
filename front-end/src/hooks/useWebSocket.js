@@ -15,7 +15,7 @@ export function useWebSocket() {
       
       ws.onopen = () => {
         setIsConnected(true);
-        console.log('WebSocket 已连接');
+        console.log('WebSocket connected');
       };
       
       ws.onmessage = (event) => {
@@ -35,23 +35,23 @@ export function useWebSocket() {
             allListeners.forEach(cb => cb(data));
           }
         } catch (e) {
-          console.error('WebSocket 消息解析错误:', e);
+          console.error('WebSocket message parse error:', e);
         }
       };
       
       ws.onclose = () => {
         setIsConnected(false);
-        console.log('WebSocket 断开，3秒后重连...');
+        console.log('WebSocket disconnected, reconnecting in 3s...');
         reconnectTimerRef.current = setTimeout(connect, 3000);
       };
       
       ws.onerror = (error) => {
-        console.error('WebSocket 错误:', error);
+        console.error('WebSocket error:', error);
       };
       
       wsRef.current = ws;
     } catch (e) {
-      console.error('WebSocket 连接失败:', e);
+      console.error('WebSocket connection failed:', e);
       reconnectTimerRef.current = setTimeout(connect, 3000);
     }
   }, []);

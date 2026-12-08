@@ -81,7 +81,7 @@ function callPy(fn, args) {
 
 
 child.on('message', (msg) => {
-  console.log('主线程', msg)
+  console.log('main thread', msg)
 })
 
 function startServerProcess() {
@@ -95,7 +95,7 @@ async function demo(matrix) {
   // console.log(matrix)
   // const data = new Array(10).fill(new Array(1024).fill(50)); // 可以放多条
   const res = await callPy('cal_cop_fromData', { data : matrix });
-  console.log('结果:', res ,new Date().getTime()); // { left: [...], right: [...] }
+  console.log('result:', res ,new Date().getTime()); // { left: [...], right: [...] }
 }
 
 app.whenReady().then(async () => {

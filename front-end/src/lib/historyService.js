@@ -42,7 +42,7 @@ function readLocalStorage() {
     const data = localStorage.getItem(STORAGE_KEY);
     return data ? JSON.parse(data) : [];
   } catch (e) {
-    console.error('读取 localStorage 历史失败:', e);
+    console.error('failed to read history from localStorage:', e);
     return [];
   }
 }
@@ -102,7 +102,7 @@ export async function saveRecord(record) {
     await idbPut(newRecord);
     return newRecord;
   } catch (e) {
-    console.error('保存历史记录失败:', e);
+    console.error('failed to save history:', e);
     return null;
   }
 }
@@ -167,7 +167,7 @@ export async function saveAssessmentSession(patientInfo, institution, assessment
     }
     return true;
   } catch (e) {
-    console.error('保存评估记录失败:', e);
+    console.error('failed to save assessment record:', e);
     return false;
   }
 }
@@ -180,7 +180,7 @@ export async function deleteRecord(id) {
     await idbDelete(id);
     return true;
   } catch (e) {
-    console.error('删除记录失败:', e);
+    console.error('failed to delete record:', e);
     return false;
   }
 }
@@ -216,8 +216,8 @@ export async function searchHistory({ keyword, date, page = 1, pageSize = 10 }) 
  * 清空所有历史记录（清 IndexedDB + 清 localStorage —— 显式操作，两源都清）
  */
 export async function clearHistory() {
-  try { await idbClear(); } catch (e) { console.error('清空 IndexedDB 失败:', e); }
-  try { localStorage.removeItem(STORAGE_KEY); } catch (e) { console.error('清空 localStorage 失败:', e); }
+  try { await idbClear(); } catch (e) { console.error('failed to clear IndexedDB:', e); }
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) { console.error('failed to clear localStorage:', e); }
 }
 
 /**
@@ -239,7 +239,7 @@ export async function updateRecordReport(recordId, type, reportObj) {
     await idbPut(updated);
     return updated;
   } catch (e) {
-    console.error('更新历史报告失败:', e);
+    console.error('failed to update history report:', e);
     return null;
   }
 }

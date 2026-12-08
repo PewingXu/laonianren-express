@@ -20,7 +20,7 @@ export function setDeviceRegion(region) {
   try {
     localStorage.setItem(KEY, region === 'beijing' ? 'beijing' : 'guangzhou');
   } catch (e) {
-    console.error('保存设备地区失败:', e);
+    console.error('failed to save device region:', e);
   }
 }
 

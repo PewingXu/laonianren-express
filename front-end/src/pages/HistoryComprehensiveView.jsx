@@ -47,7 +47,7 @@ export default function HistoryComprehensiveView() {
         alert(`已导出 ${result.exported} 个项目。未导出：${result.skipped.join('、')}`);
       }
     } catch (error) {
-      console.error('导出四项评估数据失败:', error);
+      console.error('failed to export four-assessments data:', error);
       alert('导出失败: ' + (error?.message || '未知错误'));
     } finally {
       setExporting(false);

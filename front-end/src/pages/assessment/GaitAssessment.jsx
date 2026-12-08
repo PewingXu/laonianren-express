@@ -660,10 +660,10 @@ export default function GaitAssessment() {
 
   // 同步滤波/优化参数到后端（数据源头处理）
   useEffect(() => {
-    backendBridge.setFootFilter('gait', { filterEnabled, filterThreshold, filterMinArea }).catch(e => console.warn('设置步道滤波失败:', e));
+    backendBridge.setFootFilter('gait', { filterEnabled, filterThreshold, filterMinArea }).catch(e => console.warn('failed to set gait filter:', e));
   }, [filterEnabled, filterThreshold, filterMinArea]);
   useEffect(() => {
-    backendBridge.setFootFilter('gait', { optimizeEnabled, optimizeBad, optimizeGood }).catch(e => console.warn('设置步道优化失败:', e));
+    backendBridge.setFootFilter('gait', { optimizeEnabled, optimizeBad, optimizeGood }).catch(e => console.warn('failed to set gait optimization:', e));
   }, [optimizeEnabled, optimizeBad, optimizeGood]);
   const [sensorData, setSensorData] = useState({});
   const sceneRef = useRef(null);
@@ -885,7 +885,7 @@ export default function GaitAssessment() {
   // ─── 挂载时激活步道模式，使采集前就能显示可视化 ───
   useEffect(() => {
     if (!isGlobalConnected) return;
-    backendBridge.setActiveMode(5).catch(e => console.warn('步道模式激活失败:', e));
+    backendBridge.setActiveMode(5).catch(e => console.warn('failed to activate gait mode:', e));
   }, [isGlobalConnected]);
 
   // ─── 后端数据监听 ───
@@ -936,7 +936,7 @@ export default function GaitAssessment() {
         a.click();
       }
     } catch (e) {
-      console.error('CSV导出失败:', e);
+      console.error('CSV export failed:', e);
     } finally {
       setCsvExporting(false);
     }
@@ -961,7 +961,7 @@ export default function GaitAssessment() {
         colName: 'gait_assessment',
       });
     } catch (e) {
-      console.error('后端采集启动失败:', e);
+      console.error('failed to start backend capture:', e);
     }
 
     timerRef.current = setInterval(() => setTimer(p => p + 1), 100);
@@ -976,7 +976,7 @@ export default function GaitAssessment() {
     const aid = assessmentIdRef.current;
     const bodyWeight = patientInfo?.weight || 60;
     // 结束采集、把数据落库；报告不在此处生成，改为入队，采完4项回首页统一生成（避免采集阶段跑 Python 拖卡）
-    try { await backendBridge.endCol(); } catch (e) { console.warn('[Gait] endCol 失败:', e?.message); }
+    try { await backendBridge.endCol(); } catch (e) { console.warn('[Gait] endCol failed:', e?.message); }
     enqueueReport('gait', async () => {
       const resp = await backendBridge.getGaitReport({
         timestamp: new Date().toISOString(),

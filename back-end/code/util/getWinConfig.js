@@ -21,7 +21,7 @@ async function getHardwareFingerprint() {
     //     raw, details: data };
     return data.uuid
   } catch (err) {
-    console.error('采集硬件信息失败:', err);
+    console.error('failed to collect hardware info:', err);
     return null;
   }
 }
@@ -31,6 +31,6 @@ module.exports = {
 }
 // 示例调用
 getHardwareFingerprint().then(result => {
-  console.log('硬件指纹:', result.fingerprint);
-  console.log('详细信息:', result.details);
+  console.log('hardware fingerprint:', result.fingerprint);
+  console.log('details:', result.details);
 });

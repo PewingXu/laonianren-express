@@ -1,5 +1,5 @@
 /**
- * 老年人评估监测系统 - 后端服务
+ * Sarcopenia Assessment & Monitoring System - Backend Service
  * 
  * 功能：
  * 1. WebSocket 实时推送传感器数据
@@ -189,7 +189,7 @@ function broadcastToClients(data) {
 
 wss.on('connection', (ws) => {
   clients.add(ws);
-  console.log('客户端已连接, 当前连接数:', clients.size);
+  console.log('client connected, active connections:', clients.size);
   
   let dataInterval = null;
   
@@ -200,13 +200,13 @@ wss.on('connection', (ws) => {
       switch (msg.action) {
         case 'start_collection':
           // 开始数据采集 - 模拟传感器数据
-          console.log(`开始采集: ${msg.deviceType} - ${msg.hand || ''}`);
+          console.log(`start capture: ${msg.deviceType} - ${msg.hand || ''}`);
           dataInterval = startDataSimulation(ws, msg.deviceType, msg.hand);
           break;
           
         case 'stop_collection':
           // 停止数据采集
-          console.log(`停止采集: ${msg.deviceType}`);
+          console.log(`stop capture: ${msg.deviceType}`);
           if (dataInterval) {
             clearInterval(dataInterval);
             dataInterval = null;
@@ -226,14 +226,14 @@ wss.on('connection', (ws) => {
           break;
       }
     } catch (e) {
-      console.error('消息解析错误:', e);
+      console.error('message parse error:', e);
     }
   });
   
   ws.on('close', () => {
     clients.delete(ws);
     if (dataInterval) clearInterval(dataInterval);
-    console.log('客户端断开, 当前连接数:', clients.size);
+    console.log('client disconnected, active connections:', clients.size);
   });
 });
 
@@ -349,7 +349,7 @@ function generateGaitData(t, frame) {
 
 server.listen(PORT, () => {
   console.log(`\n========================================`);
-  console.log(`  老年人评估监测系统 - 后端服务`);
+  console.log(`  Sarcopenia Assessment & Monitoring System - Backend Service`);
   console.log(`  HTTP:      http://localhost:${PORT}`);
   console.log(`  WebSocket: ws://localhost:${PORT}`);
   console.log(`========================================\n`);

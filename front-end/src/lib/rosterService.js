@@ -13,7 +13,7 @@ export function getRoster() {
     const d = localStorage.getItem(STORAGE_KEY);
     return d ? JSON.parse(d) : [];
   } catch (e) {
-    console.error('读取名单失败:', e);
+    console.error('failed to read roster:', e);
     return [];
   }
 }
@@ -23,7 +23,7 @@ export function saveRoster(list) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list || []));
     return true;
   } catch (e) {
-    console.error('保存名单失败:', e);
+    console.error('failed to save roster:', e);
     return false;
   }
 }
@@ -33,7 +33,7 @@ export function clearRoster() {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(CURRENT_KEY);
   } catch (e) {
-    console.error('清空名单失败:', e);
+    console.error('failed to clear roster:', e);
   }
 }
 
@@ -50,7 +50,7 @@ export function setCurrentId(id) {
     if (id == null || id === '') localStorage.removeItem(CURRENT_KEY);
     else localStorage.setItem(CURRENT_KEY, String(id));
   } catch (e) {
-    console.error('保存当前对象失败:', e);
+    console.error('failed to save current subject:', e);
   }
 }
 

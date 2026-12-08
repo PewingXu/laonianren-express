@@ -95,7 +95,7 @@ export function AssessmentProvider({ children }) {
               const deviceName = DEVICE_NAME_MAP[type] || type;
               const alertMsg = { id: Date.now() + '_' + type, type, deviceName, time: new Date().toLocaleTimeString() };
               setDeviceAlerts(prev => [...prev, alertMsg]);
-              console.warn(`[设备断开] ${deviceName} 已断开连接`);
+              console.warn(`[device offline] ${deviceName} disconnected`);
               // 不自动消失：需用户在弹窗里手动点「知道了」确认后才关闭
             }
           }, 5000);
@@ -116,7 +116,7 @@ export function AssessmentProvider({ children }) {
       setWsConnected(false);
     });
     const offMacInfo = backendBridge.on('macInfo', (info) => {
-      console.log('[AssessmentContext] 收到MAC信息:', info);
+      console.log('[AssessmentContext] MAC info received:', info);
       setMacInfo(info);
     });
     return () => {
@@ -146,20 +146,20 @@ export function AssessmentProvider({ children }) {
           const off = backendBridge.on('connect', () => { off(); resolve(); });
           setTimeout(() => { off(); resolve(); }, 3000);
         });
-        console.log('[一键连接] WebSocket 已连接');
+        console.log('[one-click connect] WebSocket connected');
       }
 
       // 2. 调用后端 connPort 连接所有串口设备（MAC信息会通过 WebSocket 推送）
       const connResult = await backendBridge.connPort();
-      console.log('[一键连接] connPort result:', connResult);
+      console.log('[one-click connect] connPort result:', connResult);
 
       // 同步当前地区给后端（决定垫子线序 foot1/foot4 与数据翻转）
-      try { await backendBridge.setRegion(getDeviceRegion()); } catch (e) { console.warn('[一键连接] 同步地区失败:', e?.message || e); }
+      try { await backendBridge.setRegion(getDeviceRegion()); } catch (e) { console.warn('[one-click connect] failed to sync region:', e?.message || e); }
 
       setDeviceConnStatus('connected');
       return { success: true, data: connResult };
     } catch (err) {
-      console.error('[一键连接] 失败:', err);
+      console.error('[one-click connect] failed:', err);
       setDeviceConnStatus('error');
       return { success: false, error: err.message };
     }
@@ -170,7 +170,7 @@ export function AssessmentProvider({ children }) {
   const rescanDevices = useCallback(async () => {
     try {
       setRescanLoading(true);
-      console.log('[重新扫描] 开始...');
+      console.log('[rescan] starting...');
 
       // 清空设备在线状态，等待后端重新推送
       setDeviceOnlineMap({});
@@ -188,11 +188,11 @@ export function AssessmentProvider({ children }) {
       }
 
       const result = await backendBridge.rescanPort();
-      console.log('[重新扫描] 结果:', result);
+      console.log('[rescan] result:', result);
       setRescanLoading(false);
       return { success: true, data: result };
     } catch (err) {
-      console.error('[重新扫描] 失败:', err);
+      console.error('[rescan] failed:', err);
       setRescanLoading(false);
       return { success: false, error: err.message };
     }
@@ -240,12 +240,12 @@ export function AssessmentProvider({ children }) {
     }
     // saveAssessmentSession 现为异步(写 IndexedDB)，fire-and-forget
     Promise.resolve(saveAssessmentSession(patientInfo, institution, assessmentsForSave, sessionId))
-      .catch(e => console.error('自动保存历史记录失败:', e));
+      .catch(e => console.error('failed to auto-save history:', e));
     try {
       backendBridge.saveHistory({ patientInfo, institution, assessments: assessmentsForSave })
-        .catch(e => console.warn('后端历史保存失败:', e?.message || e));
+        .catch(e => console.warn('failed to save history on backend:', e?.message || e));
     } catch (e) {
-      console.warn('后端历史保存异常:', e);
+      console.warn('unexpected error saving history on backend:', e);
     }
   };
 
@@ -310,7 +310,7 @@ export function AssessmentProvider({ children }) {
             setReportStatus(item.type, 'failed');
           }
         } catch (e) {
-          console.error(`[报告队列] ${item.type} 生成失败:`, e);
+          console.error(`[report queue] ${item.type} generation failed:`, e);
           setReportStatus(item.type, 'failed');
         }
       }

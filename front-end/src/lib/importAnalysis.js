@@ -199,7 +199,7 @@ export async function analyzeImportedWorkbook(file, opts = {}) {
       done.push(label);
       onProgress({ type, label, index, total: present.length, status: 'done' });
     } catch (e) {
-      console.error(`[importAnalysis] ${type} 失败:`, e);
+      console.error(`[importAnalysis] ${type} failed:`, e);
       failed.push(`${TYPE_LABEL[type]}(${e?.message || '异常'})`);
       onProgress({ type, label, index, total: present.length, status: 'failed' });
     }

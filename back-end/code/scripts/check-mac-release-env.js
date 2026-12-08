@@ -35,5 +35,5 @@ if (
   fail('已禁用自动发现签名证书，但未提供 CSC_LINK 或 CSC_NAME。')
 }
 
-console.log('[mac-release] notarization 凭据检查通过')
-console.log('[mac-release] 请确认本机钥匙串中已安装 Developer ID Application 证书，或已提供 CSC_LINK/CSC_NAME')
+console.log('[mac-release] notarization credentials check passed')
+console.log('[mac-release] make sure the Developer ID Application certificate is installed in the keychain, or provide CSC_LINK/CSC_NAME')

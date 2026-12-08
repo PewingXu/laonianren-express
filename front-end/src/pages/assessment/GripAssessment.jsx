@@ -304,14 +304,14 @@ export default function GripAssessment() {
 
     // 设置手套模式，后端只推送 HL/HR 数据
     backendBridge.setActiveMode(1).then(() => {
-      console.log('[GripAssessment] 已设置为手套模式 (mode=1)');
-      addSimLog('已设置为手套模式 (mode=1)', 'info');
+      console.log('[GripAssessment] glove mode set (mode=1)');
+      addSimLog('glove mode set (mode=1)', 'info');
       // 设置模式后延迟 500ms 执行清零，确保已收到稳定的基线数据
       // 如果某只手清零失败（HR 的 Packet1 经常丢失），自动重试最多 3 次
       const doTareWithRetry = async (attempt = 1, maxAttempts = 3) => {
         try {
           const r = await backendBridge.tareGrip();
-          console.log('[GripAssessment] 握力清零完成 (attempt=%d):', attempt, r);
+          console.log('[GripAssessment] grip tare done (attempt=%d):', attempt, r);
           const data = r?.data || r;
           if (data && data.HL && data.HR) {
             addSimLog('左右手传感器已清零', 'info');
@@ -320,7 +320,7 @@ export default function GripAssessment() {
             if (!data?.HL) failedHands.push('左手');
             if (!data?.HR) failedHands.push('右手');
             addSimLog(`${failedHands.join('、')}清零失败，1秒后重试 (${attempt}/${maxAttempts})`, 'warn');
-            console.warn('[GripAssessment] 清零不完整, HL=%s HR=%s, 重试...', data?.HL, data?.HR);
+            console.warn('[GripAssessment] incomplete tare, HL=%s HR=%s, retrying...', data?.HL, data?.HR);
             await new Promise(resolve => setTimeout(resolve, 1000));
             return doTareWithRetry(attempt + 1, maxAttempts);
           } else {
@@ -487,7 +487,7 @@ export default function GripAssessment() {
       }
       // 连接成功后，数据回调会自动识别左手/右手
     } catch (e) {
-      console.error('连接手套失败:', e);
+      console.error('failed to connect glove:', e);
       setDeviceStatus('disconnected');
     }
   }, []);
@@ -528,7 +528,7 @@ export default function GripAssessment() {
 
       // 设置手套模式 (mode=1)
       await backendBridge.setActiveMode(1);
-      addSimLog('已设置为手套模式 (mode=1)', 'info');
+      addSimLog('glove mode set (mode=1)', 'info');
 
       // 连接WebSocket
       backendBridge.connect();
@@ -564,8 +564,8 @@ export default function GripAssessment() {
       setDeviceStatus('connected');
       addSimLog('后端模式已启动，等待数据...', 'info');
     } catch (e) {
-      console.error('后端连接失败:', e);
-      addSimLog(`后端连接失败: ${e.message}`, 'error');
+      console.error('backend connection failed:', e);
+      addSimLog(`backend connection failed: ${e.message}`, 'error');
       setDeviceStatus('disconnected');
     }
   }, [addSimLog]);
@@ -694,7 +694,7 @@ export default function GripAssessment() {
         await backendBridge.setActiveMode(1);
         addSimLog('已恢复双手模式 (mode=1)', 'info');
       } catch (e) {
-        console.error('[GripAssessment] 恢复双手模式失败:', e);
+        console.error('[GripAssessment] failed to restore two-hand mode:', e);
       }
     }
 

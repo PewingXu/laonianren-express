@@ -125,7 +125,7 @@ export default function AssessmentHistory() {
         alert(`已导出 ${result.exported} 个项目。未导出：${result.skipped.join('、')}`);
       }
     } catch (error) {
-      console.error('导出四项评估数据失败:', error);
+      console.error('failed to export four-assessments data:', error);
       alert('导出失败: ' + (error?.message || '未知错误'));
     } finally {
       setExportingId(null);
@@ -181,7 +181,7 @@ export default function AssessmentHistory() {
         alert(`已导出 ${result.exportedRecords}/${result.records} 人，共 ${result.exported} 个项目。\n目录：${result.directoryPath}`);
       }
     } catch (error) {
-      console.error('批量导出评估数据失败:', error);
+      console.error('batch data export failed:', error);
       alert('批量导出失败: ' + (error?.message || '未知错误'));
     } finally {
       setBatchExporting(false);
@@ -238,7 +238,7 @@ export default function AssessmentHistory() {
       await updateRecordReport(record.id, type, { completed: true, reportData: renderData });
       setRefreshKey(k => k + 1);
     } catch (e) {
-      console.error('补全报告失败:', e);
+      console.error('failed to complete report:', e);
       alert('补全报告失败：' + (e?.message || '未知错误'));
     } finally {
       setGeneratingKey(null);
@@ -282,7 +282,7 @@ export default function AssessmentHistory() {
           if (renderData) { await updateRecordReport(rec.id, type, { completed: true, reportData: renderData }); ok++; }
           else fail++;
         } catch (e) {
-          console.error('批量生成失败', rec.patientName, type, e);
+          console.error('batch generation failed', rec.patientName, type, e);
           fail++;
         }
         done++;
@@ -291,7 +291,7 @@ export default function AssessmentHistory() {
       setRefreshKey(k => k + 1);
       alert(`批量生成完成：成功 ${ok} 项${fail ? `，失败 ${fail} 项（原始数据不足/采集异常，可单独重测）` : ''}。`);
     } catch (e) {
-      console.error('批量生成报告失败:', e);
+      console.error('batch report generation failed:', e);
       alert('批量生成报告失败：' + (e?.message || '未知错误'));
     } finally {
       setBatchGenerating(false);
@@ -323,7 +323,7 @@ export default function AssessmentHistory() {
       setImportPresent(present);
       setImportProgress(null);
     } catch (err) {
-      console.error('读取导入文件失败:', err);
+      console.error('failed to read imported file:', err);
       alert('读取文件失败：' + (err?.message || '未知错误'));
     }
   };
@@ -356,7 +356,7 @@ export default function AssessmentHistory() {
       const msg = `导入完成：已生成 ${done.join('、')} ${done.length} 项报告，已存入历史记录。`;
       alert(failed.length ? `${msg}\n未能生成：${failed.join('、')}` : msg);
     } catch (err) {
-      console.error('导入分析失败:', err);
+      console.error('import analysis failed:', err);
       alert('导入分析失败：' + (err?.message || '未知错误'));
     } finally {
       setImportAnalyzing(false);

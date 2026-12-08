@@ -220,7 +220,7 @@ export function usePressureScene(options = {}) {
 
     // 设置后端采集模式
     backendBridge.setActiveMode(mode).then(() => {
-      console.log(`[usePressureScene] 已设置后端模式 mode=${mode}`);
+      console.log(`[usePressureScene] backend mode set: mode=${mode}`);
     }).catch(e => console.error('[usePressureScene] setActiveMode failed:', e));
 
     setIsBackendMode(true);
@@ -315,7 +315,7 @@ export function usePressureScene(options = {}) {
       setIsBackendMode(false);
     };
 
-    console.log('[usePressureScene] 后端数据通道已建立');
+    console.log('[usePressureScene] backend data channel established');
 
     return () => {
       if (backendCleanupRef.current) {
@@ -338,7 +338,7 @@ export function usePressureScene(options = {}) {
     let useRealData = false;
     if (!seatSimDataRef.current || !footSimDataRef.current) {
       try {
-        console.log('[模拟] 正在加载真实坐起数据...');
+        console.log('[simulation] loading real sit-stand data...');
         const [sitResp, standResp] = await Promise.all([
           fetch('/sit_sim_data.json'),
           fetch('/stand_sim_data.json'),
@@ -347,10 +347,10 @@ export function usePressureScene(options = {}) {
         const standData = await standResp.json();
         seatSimDataRef.current = sitData.frames;
         footSimDataRef.current = standData.frames;
-        console.log(`[模拟] 加载完成: 坐垫 ${sitData.frames.length} 帧, 脚垫 ${standData.frames.length} 帧`);
+        console.log(`[simulation] loaded: cushion ${sitData.frames.length} frames, footpad ${standData.frames.length} frames`);
         useRealData = true;
       } catch (err) {
-        console.warn('[模拟] 加载真实数据失败，使用随机模拟:', err);
+        console.warn('[simulation] failed to load real data, using random simulation:', err);
         seatSimDataRef.current = null;
         footSimDataRef.current = null;
       }

@@ -87,7 +87,7 @@ export default function UpdateNotification() {
     try {
       await window.electronAPI.installUpdate()
     } catch (err) {
-      console.error('安装更新失败:', err)
+      console.error('failed to install update:', err)
     }
   }, [isElectron])
 
