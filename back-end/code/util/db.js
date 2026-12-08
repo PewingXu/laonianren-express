@@ -186,13 +186,13 @@ function dbload(db, param, file, isPackaged, byAssessmentId = false) {
         csvWriter1
           .writeRecords(csvWriteBackData)
           .then(() => {
-            console.log("导出csv成功！");
+            console.log("CSV export succeeded");
             let obj = {}
             obj[param] = 'sussess'
             resolve(obj)
           })
           .catch((err) => {
-            console.error("导出csv失败：", err);
+            console.error("CSV export failed:", err);
             let obj = {}
             obj[param] = err
             reject(obj)
@@ -275,11 +275,11 @@ async function dbLoadCsv({ db, params, file, isPackaged, byAssessmentId = false 
   //       csvWriter1
   //         .writeRecords(csvWriteBackData)
   //         .then(() => {
-  //           console.log("导出csv成功！");
+  //           console.log("CSV export succeeded");
 
   //         })
   //         .catch((err) => {
-  //           console.error("导出csv失败：", err);
+  //           console.error("CSV export failed:", err);
   //         });
 
   //     }
@@ -324,9 +324,9 @@ async function changeDbName({ db, params }) {
   const changeQuery = `UPDATE matrix SET "date" = ? WHERE "date" = ?`;
   db.run(changeQuery, params, function (err) {
     if (err) {
-      console.error('更新失败:', err.message);
+      console.error('update failed:', err.message);
     } else {
-      console.log(`更新成功，修改了 ${this.changes} 行`);
+      console.log(`update succeeded, ${this.changes} row(s) changed`);
     }
   });
 }
@@ -464,9 +464,9 @@ async function changeDbDataName({ db, params }) {
   const sql = `UPDATE matrix SET "date" = ? WHERE "date" = ?`;
   db.run(sql, params, function (err) {
     if (err) {
-      return console.error('更新失败:', err.message);
+      return console.error('update failed:', err.message);
     }
-    console.log(`更新完成，共修改了 ${this.changes} 行`);
+    console.log(`update finished, ${this.changes} row(s) changed`);
   });
 }
 

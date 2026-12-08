@@ -1,3 +1,6 @@
+const { installConsoleAsciiSafety } = require('../util/consoleSafe');
+installConsoleAsciiSafety();
+
 const { execSync, spawn, spawnSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -38,15 +41,15 @@ function ensureProjectDeps(projectDir, label) {
   const shouldInstall = !fs.existsSync(nodeModules) || missingDeps.length > 0;
 
   if (!shouldInstall) {
-    console.log(`[start] ${label}依赖已就绪`);
+    console.log(`[start] ${label}dependencies are ready`);
     return;
   }
 
   if (!fs.existsSync(nodeModules)) {
-    console.log(`[start] ${label}依赖未安装，正在执行 npm install...`);
+    console.log(`[start] ${label}dependencies not installed, running npm install...`);
   } else {
-    console.log(`[start] ${label}存在缺失依赖: ${missingDeps.join(', ')}`);
-    console.log(`[start] 正在为${label}执行 npm install...`);
+    console.log(`[start] ${label}missing dependencies: ${missingDeps.join(', ')}`);
+    console.log(`[start] running npm install for ${label}...`);
   }
 
   try {
@@ -54,10 +57,10 @@ function ensureProjectDeps(projectDir, label) {
       cwd: projectDir,
       stdio: 'inherit',
     });
-    console.log(`[start] ${label}依赖安装完成`);
+    console.log(`[start] ${label}dependencies installed`);
   } catch (e) {
-    console.error(`[start] ${label}依赖安装失败:`, e.message);
-    console.error(`[start] 请手动在 ${projectDir} 执行 npm install`);
+    console.error(`[start] ${label}dependency installation failed:`, e.message);
+    console.error(`[start] please run npm install manually in ${projectDir}`);
   }
 }
 

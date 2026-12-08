@@ -1,4 +1,9 @@
 ﻿
+// 终端输出安全：非中文 Windows 控制台下中文会乱码甚至卡住，统一转义成 ASCII。
+// 必须在日志模块之前安装，保证所有 console 输出都经过这一层。
+const { installConsoleAsciiSafety } = require('../util/consoleSafe')
+installConsoleAsciiSafety()
+
 const { configureLogging } = require('../util/configureLogging')
 configureLogging('progress')
 
@@ -77,13 +82,13 @@ function loadOrCreateApiToken() {
       if (saved) return saved
     }
   } catch (e) {
-    console.warn('[auth] 读取令牌失败:', e.message)
+    console.warn('[auth] failed to read token:', e.message)
   }
   const token = crypto.randomBytes(24).toString('hex')
   try {
     fs.writeFileSync(API_TOKEN_FILE, token, { mode: 0o600 })
   } catch (e) {
-    console.warn('[auth] 写入令牌失败:', e.message)
+    console.warn('[auth] failed to write token:', e.message)
   }
   return token
 }
@@ -937,7 +942,7 @@ function zeroLineRepairMerged(badThresh, goodThresh) {
     console.log('[colSums>0] %s', nonZeroCols.join(', '))
   }
   if (repairedRows || repairedCols) {
-    console.log('[zeroLineRepairMerged] 修复了 %d 行, %d 列', repairedRows, repairedCols)
+    console.log('[zeroLineRepairMerged] repaired %d rows, %d cols', repairedRows, repairedCols)
   }
   
   // 逆时针旋转 90° 拆回 4 个 64×64，只写回有真实缓存的传感器
@@ -1535,7 +1540,7 @@ app.post('/getHandPdf' , async (req , res) => {
 
     if (leftAssessmentId || rightAssessmentId) {
       // ===== 新逻辑：分别从两个 assessmentId 中提取 HL / HR 数据 =====
-      console.log('[getHandPdf] 使用分离模式: leftId=%s, rightId=%s', leftAssessmentId, rightAssessmentId)
+      console.log('[getHandPdf] split mode: leftId=%s, rightId=%s', leftAssessmentId, rightAssessmentId)
 
       if (leftAssessmentId) {
         const { dataArr: leftDataArr, rotateArr: leftRotateArr, timeArr: leftTimeArr, rows: leftRows } = await dbGetData({
@@ -1545,7 +1550,7 @@ app.post('/getHandPdf' , async (req , res) => {
         })
         if (leftRows && leftRows.length) {
           const leftKeys = Object.keys(leftDataArr || {})
-          console.log('[getHandPdf] 左手assessmentId=%s, rows=%d, keys=%s', leftAssessmentId, leftRows.length, JSON.stringify(leftKeys))
+          console.log('[getHandPdf] left hand assessmentId=%s, rows=%d, keys=%s', leftAssessmentId, leftRows.length, JSON.stringify(leftKeys))
           leftKeys.forEach(k => console.log('[getHandPdf]   key=%s frames=%d', k, (leftDataArr[k] || []).length))
           const lk = leftKeys.find((k) => k === 'HL' || /left|lhand|handl/i.test(k))
           leftArr = lk ? leftDataArr[lk] : null
@@ -1562,7 +1567,7 @@ app.post('/getHandPdf' , async (req , res) => {
             leftTimes = leftRawTimes.map(t => parseFloat(((Number(t) - t0) / 1000).toFixed(3)))
           }
           if (!bestRow) bestRow = leftRows[0]
-          console.log('[getHandPdf] 左手最终: key=%s, frames=%d, imuFrames=%d', lk || leftKeys[0], leftArr ? leftArr.length : 0, leftImuArr ? leftImuArr.length : 0)
+          console.log('[getHandPdf] left hand final: key=%s, frames=%d, imuFrames=%d', lk || leftKeys[0], leftArr ? leftArr.length : 0, leftImuArr ? leftImuArr.length : 0)
         }
       }
 
@@ -1574,7 +1579,7 @@ app.post('/getHandPdf' , async (req , res) => {
         })
         if (rightRows && rightRows.length) {
           const rightKeys = Object.keys(rightDataArr || {})
-          console.log('[getHandPdf] 右手assessmentId=%s, rows=%d, keys=%s', rightAssessmentId, rightRows.length, JSON.stringify(rightKeys))
+          console.log('[getHandPdf] right hand assessmentId=%s, rows=%d, keys=%s', rightAssessmentId, rightRows.length, JSON.stringify(rightKeys))
           rightKeys.forEach(k => console.log('[getHandPdf]   key=%s frames=%d', k, (rightDataArr[k] || []).length))
           const rk = rightKeys.find((k) => k === 'HR' || /right|rhand|handr/i.test(k))
           rightArr = rk ? rightDataArr[rk] : null
@@ -1591,7 +1596,7 @@ app.post('/getHandPdf' , async (req , res) => {
             rightTimes = rightRawTimes.map(t => parseFloat(((Number(t) - t0) / 1000).toFixed(3)))
           }
           if (!bestRow) bestRow = rightRows[0]
-          console.log('[getHandPdf] 右手最终: key=%s, frames=%d, imuFrames=%d', rk || rightKeys[0], rightArr ? rightArr.length : 0, rightImuArr ? rightImuArr.length : 0)
+          console.log('[getHandPdf] right hand final: key=%s, frames=%d, imuFrames=%d', rk || rightKeys[0], rightArr ? rightArr.length : 0, rightImuArr ? rightImuArr.length : 0)
         }
       }
 
@@ -1669,7 +1674,7 @@ app.post('/getHandPdf' , async (req , res) => {
 
     const leftImuCleaned = cleanImuData(leftImuArr, leftArr)
     const rightImuCleaned = cleanImuData(rightImuArr, rightArr)
-    console.log('[getHandPdf] IMU诊断: leftArr=%d, leftImuArr=%d, leftImuCleaned=%s, rightArr=%d, rightImuArr=%d, rightImuCleaned=%s',
+    console.log('[getHandPdf] IMU diagnostics: leftArr=%d, leftImuArr=%d, leftImuCleaned=%s, rightArr=%d, rightImuArr=%d, rightImuCleaned=%s',
       leftArr ? leftArr.length : 0,
       leftImuArr ? leftImuArr.length : 0,
       leftImuCleaned ? `有效(${leftImuCleaned.length}帧)` : 'null',
@@ -1680,7 +1685,7 @@ app.post('/getHandPdf' , async (req , res) => {
     // 如果有 IMU 数据，打印第一帧样本
     if (leftImuArr && leftImuArr.length > 0) {
       const firstValid = leftImuArr.find(q => q !== null)
-      console.log('[getHandPdf] 左手IMU样本: first=%s, nullCount=%d/%d',
+      console.log('[getHandPdf] left hand IMU sample: first=%s, nullCount=%d/%d',
         JSON.stringify(firstValid), leftImuArr.filter(q => q === null).length, leftImuArr.length)
     }
 
@@ -2128,17 +2133,17 @@ app.post('/getFootPdf', async (req, res) => {
       ]
       const boardTimes = [t1, t2, t3, t4]
 
-      console.log('[getFootPdf] 调用 Python 步道算法...')
+      console.log('[getFootPdf] calling Python gait algorithm...')
       renderData = await callAlgorithm('generate_gait_render_report', {
         board_data: boardData,
         board_times: boardTimes,
       })
 
       if (renderData) {
-        console.log('[getFootPdf] Python 步道算法成功')
+        console.log('[getFootPdf] Python gait algorithm succeeded')
       }
     } catch (e) {
-      console.error('[getFootPdf] Python 步道算法失败:', e.message)
+      console.error('[getFootPdf] Python gait algorithm failed:', e.message)
     }
 
     res.json(
@@ -2240,7 +2245,7 @@ app.get('/connPort', async (req, res) => {
 // 清理已断开的串口，重新扫描并连接新发现的设备
 app.get('/rescanPort', async (req, res) => {
   try {
-    console.log('[rescanPort] 开始重新扫描串口...')
+    console.log('[rescanPort] rescanning serial ports...')
     // 1. 清理已断开的串口
     const deadPaths = []
     for (const path of Object.keys(parserArr)) {
@@ -2259,15 +2264,15 @@ app.get('/rescanPort', async (req, res) => {
         delete dataMap[path]
       }
     }
-    console.log('[rescanPort] 清理已断开串口:', deadPaths.length, '个', deadPaths)
+    console.log('[rescanPort] removing disconnected ports:', deadPaths.length, 'port(s)', deadPaths)
 
     // 2. 重新调用 connectPort，它会跳过已连接的串口（parserArr[path] 存在且 isOpen）
     const ports = await connectPort()
-    console.log('[rescanPort] 重新扫描完成，当前连接:', Object.keys(parserArr).length, '个串口')
+    console.log('[rescanPort] rescan done, connected ports:', Object.keys(parserArr).length, 'port(s)')
 
     res.json(new HttpResult(0, { cleaned: deadPaths, ports }, '重新扫描完成'));
   } catch (e) {
-    console.error('[rescanPort] 失败:', e)
+    console.error('[rescanPort] failed:', e)
     res.json(new HttpResult(1, {}, '重新扫描失败: ' + e.message));
   }
 })
@@ -2276,7 +2281,7 @@ app.get('/rescanPort', async (req, res) => {
 app.post('/startCol', async (req, res) => {
   try {
     const { fileName, select, name, collectName, date } = req.body
-    console.log('[startCol] 收到请求: assessmentId=%s, sampleType=%s, colName=%s, 当前activeSendTypes=%s',
+    console.log('[startCol] request: assessmentId=%s, sampleType=%s, colName=%s, activeSendTypes=%s',
       req.body?.assessmentId, req.body?.sampleType || req.body?.sample_type, req.body?.colName, JSON.stringify(activeSendTypes))
     if (Object.prototype.hasOwnProperty.call(req.body || {}, 'assessmentId')) {
       const v = req.body.assessmentId
@@ -2325,13 +2330,13 @@ app.post('/startCol', async (req, res) => {
 app.post('/setActiveMode', (req, res) => {
   try {
     const { mode } = req.body || {}
-    console.log('[setActiveMode] 收到请求: mode=%s, 当前activeSendTypes=%s', mode, JSON.stringify(activeSendTypes))
+    console.log('[setActiveMode] request: mode=%s, activeSendTypes=%s', mode, JSON.stringify(activeSendTypes))
     const result = applyActiveMode(mode)
     if (!result) {
       res.json(new HttpResult(1, {}, 'invalid mode'))
       return
     }
-    console.log('[setActiveMode] 切换完成: activeSendTypes=%s, activeSampleType=%s', JSON.stringify(activeSendTypes), activeSampleType)
+    console.log('[setActiveMode] switched: activeSendTypes=%s, activeSampleType=%s', JSON.stringify(activeSendTypes), activeSampleType)
     res.json(new HttpResult(0, result, 'success'))
   } catch (e) {
     res.json(new HttpResult(1, {}, 'setActiveMode failed'))
@@ -2343,7 +2348,7 @@ app.post('/setRegion', (req, res) => {
   try {
     const region = (req.body && req.body.region) === 'beijing' ? 'beijing' : 'guangzhou'
     currentRegion = region
-    console.log('[setRegion] 当前地区切换为: %s', currentRegion)
+    console.log('[setRegion] region switched to: %s', currentRegion)
     res.json(new HttpResult(0, { region: currentRegion }, 'success'))
   } catch (e) {
     res.json(new HttpResult(1, {}, 'setRegion failed'))
@@ -2360,7 +2365,7 @@ app.post('/setFootFilter', (req, res) => {
     }
     // 合并更新（只更新传入的字段）
     Object.assign(footFilterConfig[mode], config)
-    console.log(`[setFootFilter] ${mode} 参数已更新:`, JSON.stringify(footFilterConfig[mode]))
+    console.log(`[setFootFilter] ${mode} params updated:`, JSON.stringify(footFilterConfig[mode]))
     res.json(new HttpResult(0, footFilterConfig[mode], 'success'))
   } catch (e) {
     console.error('[setFootFilter] error:', e)
@@ -2398,18 +2403,18 @@ app.post('/tareGrip', async (req, res) => {
           && (now - gloveLatestData.HL.stamp) < FRESHNESS_MS) {
         gripBaseline.HL = [...gloveLatestData.HL.arr]
         taredCount++
-        console.log('[tareGrip] HL 基线已记录(从缓存), 长度=%d, 平均值=%.1f, 数据年龄=%dms', gloveLatestData.HL.arr.length, gloveLatestData.HL.arr.reduce((a, b) => a + b, 0) / gloveLatestData.HL.arr.length, now - gloveLatestData.HL.stamp)
+        console.log('[tareGrip] HL baseline recorded (cached), len=%d, avg=%.1f, age=%dms', gloveLatestData.HL.arr.length, gloveLatestData.HL.arr.reduce((a, b) => a + b, 0) / gloveLatestData.HL.arr.length, now - gloveLatestData.HL.stamp)
       } else if (!gripBaseline.HL && gloveLatestData.HL && gloveLatestData.HL.arr) {
-        console.log('[tareGrip] HL 缓存数据不合格: 长度=%d(需要>=%d), 年龄=%dms(需要<%d)', gloveLatestData.HL.arr.length, MIN_ARR_LEN, now - gloveLatestData.HL.stamp, FRESHNESS_MS)
+        console.log('[tareGrip] HL cached data not ready: len=%d (need >=%d), age=%dms (need <%d)', gloveLatestData.HL.arr.length, MIN_ARR_LEN, now - gloveLatestData.HL.stamp, FRESHNESS_MS)
       }
       if (!gripBaseline.HR && gloveLatestData.HR && gloveLatestData.HR.arr
           && gloveLatestData.HR.arr.length >= MIN_ARR_LEN
           && (now - gloveLatestData.HR.stamp) < FRESHNESS_MS) {
         gripBaseline.HR = [...gloveLatestData.HR.arr]
         taredCount++
-        console.log('[tareGrip] HR 基线已记录(从缓存), 长度=%d, 平均值=%.1f, 数据年龄=%dms', gloveLatestData.HR.arr.length, gloveLatestData.HR.arr.reduce((a, b) => a + b, 0) / gloveLatestData.HR.arr.length, now - gloveLatestData.HR.stamp)
+        console.log('[tareGrip] HR baseline recorded (cached), len=%d, avg=%.1f, age=%dms', gloveLatestData.HR.arr.length, gloveLatestData.HR.arr.reduce((a, b) => a + b, 0) / gloveLatestData.HR.arr.length, now - gloveLatestData.HR.stamp)
       } else if (!gripBaseline.HR && gloveLatestData.HR && gloveLatestData.HR.arr) {
-        console.log('[tareGrip] HR 缓存数据不合格: 长度=%d(需要>=%d), 年龄=%dms(需要<%d)', gloveLatestData.HR.arr.length, MIN_ARR_LEN, now - gloveLatestData.HR.stamp, FRESHNESS_MS)
+        console.log('[tareGrip] HR cached data not ready: len=%d (need >=%d), age=%dms (need <%d)', gloveLatestData.HR.arr.length, MIN_ARR_LEN, now - gloveLatestData.HR.stamp, FRESHNESS_MS)
       }
       // 回退到 dataMap（兼容旧逻辑，同样接受 128 或 256 字节）
       if (!gripBaseline.HL || !gripBaseline.HR) {
@@ -2420,12 +2425,12 @@ app.post('/tareGrip', async (req, res) => {
           if (!gripBaseline.HL && item.type === 'HL' && item.arr && item.arr.length >= MIN_ARR_LEN) {
             gripBaseline.HL = [...item.arr]
             taredCount++
-            console.log('[tareGrip] HL 基线已记录(仍ataMap), 长度=%d', item.arr.length)
+            console.log('[tareGrip] HL baseline recorded (dataMap), len=%d', item.arr.length)
           }
           if (!gripBaseline.HR && item.type === 'HR' && item.arr && item.arr.length >= MIN_ARR_LEN) {
             gripBaseline.HR = [...item.arr]
             taredCount++
-            console.log('[tareGrip] HR 基线已记录(仍ataMap), 长度=%d', item.arr.length)
+            console.log('[tareGrip] HR baseline recorded (dataMap), len=%d', item.arr.length)
           }
         })
       }
@@ -2441,13 +2446,13 @@ app.post('/tareGrip', async (req, res) => {
 
     // 如果两只手都已记录，直接返回
     if (gripBaseline.HL && gripBaseline.HR) {
-      console.log('[tareGrip] 清零完成(首次), HL=✓, HR=✓')
+      console.log('[tareGrip] tare done (first try), HL=ok, HR=ok')
       res.json(new HttpResult(0, { taredCount: 2, HL: true, HR: true }, '清零成功'))
       return
     }
 
     // 否则进入等待重试循环，等待另一只手的数据到达
-    console.log('[tareGrip] 首次未全部就绪, HL=%s HR=%s, 开始等待重试...', gripBaseline.HL ? '✓' : '✗', gripBaseline.HR ? '✓' : '✗')
+    console.log('[tareGrip] not all ready on first try, HL=%s HR=%s, waiting to retry...', gripBaseline.HL ? 'ok' : 'miss', gripBaseline.HR ? 'ok' : 'miss')
     await new Promise((resolve) => {
       const timer = setInterval(() => {
         tryRecordBaseline()
@@ -2459,10 +2464,10 @@ app.post('/tareGrip', async (req, res) => {
     })
 
     const taredCount = (gripBaseline.HL ? 1 : 0) + (gripBaseline.HR ? 1 : 0)
-    console.log('[tareGrip] 清零完成(等待%dms), 已记录 %d 个设备基线, HL=%s, HR=%s', Date.now() - startTime, taredCount, gripBaseline.HL ? '✓' : '✗', gripBaseline.HR ? '✓' : '✗')
+    console.log('[tareGrip] tare done (waited %dms), baselines for %d device(s), HL=%s, HR=%s', Date.now() - startTime, taredCount, gripBaseline.HL ? 'ok' : 'miss', gripBaseline.HR ? 'ok' : 'miss')
     res.json(new HttpResult(0, { taredCount, HL: !!gripBaseline.HL, HR: !!gripBaseline.HR }, '清零成功'))
   } catch (e) {
-    console.error('[tareGrip] 错误:', e)
+    console.error('[tareGrip] error:', e)
     res.json(new HttpResult(1, {}, '清零失败: ' + e.message))
   }
 })
@@ -2474,13 +2479,13 @@ app.post('/clearGripBaseline', (req, res) => {
   gripBaseline.HR = null
   gloveLatestData.HL = null
   gloveLatestData.HR = null
-  console.log('[clearGripBaseline] 基线和手套缓存已清除')
+  console.log('[clearGripBaseline] baseline and glove cache cleared')
   res.json(new HttpResult(0, {}, '基线已清除'))
 })
 
 /// 停止采集
 app.get('/endCol', async (req, res) => {
-  console.log('[endCol] 收到请求: 当前assessmentId=%s', activeAssessmentId)
+  console.log('[endCol] request: current assessmentId=%s', activeAssessmentId)
   colFlag = false
   // 停止采集时立即刷入缓冲区剩余数据
   flushStorageBuffer()
@@ -2496,7 +2501,7 @@ app.get('/endCol', async (req, res) => {
     check()
   })
   await waitFlush()
-  console.log('[endCol] 数据已全部写入数据库')
+  console.log('[endCol] all data written to database')
   res.json(new HttpResult(0, 'success', '停止采集'));
 })
 
@@ -3256,8 +3261,8 @@ function ensureHistoryTable(db) {
       created_at TEXT DEFAULT (datetime('now'))
     )
   `, (err) => {
-    if (err) console.error('[History] 创建 assessment_history 表失败:', err)
-    else console.log('[History] assessment_history 表已就绪')
+    if (err) console.error('[History] failed to create assessment_history table:', err)
+    else console.log('[History] assessment_history table ready')
   })
 }
 
@@ -3299,7 +3304,7 @@ app.post('/api/history/save', (req, res) => {
       [pid, dateStr],
       (err, existingRow) => {
         if (err) {
-          console.error('[History] 查询失败:', err)
+          console.error('[History] query failed:', err)
           return res.json(new HttpResult(1, {}, 'database error'))
         }
 
@@ -3323,7 +3328,7 @@ app.post('/api/history/save', (req, res) => {
             [JSON.stringify(existingAssessments), now.toISOString(), patientInfo.age, patientInfo.weight, patientInfo.gender, region, existingRow.id],
             function (err2) {
               if (err2) {
-                console.error('[History] 更新失败:', err2)
+                console.error('[History] update failed:', err2)
                 return res.json(new HttpResult(1, {}, 'update failed'))
               }
               res.json(new HttpResult(0, { id: existingRow.id, updated: true }, 'success'))
@@ -3347,7 +3352,7 @@ app.post('/api/history/save', (req, res) => {
             [id, pid, patientInfo.name, region, patientInfo.gender, patientInfo.age, patientInfo.weight, institution || '', JSON.stringify(assessmentData), now.toISOString(), dateStr, now.toISOString()],
             function (err2) {
               if (err2) {
-                console.error('[History] 插入失败:', err2)
+                console.error('[History] insert failed:', err2)
                 return res.json(new HttpResult(1, {}, 'insert failed'))
               }
               res.json(new HttpResult(0, { id, updated: false }, 'success'))
@@ -3557,14 +3562,14 @@ const server = new WebSocket.Server({
       const url = new URL(info.req.url || '/', 'http://127.0.0.1')
       if (safeEqual(url.searchParams.get('token'), API_TOKEN)) return true
     } catch {}
-    console.warn('[ws] 拒绝未授权连接:', info.origin || info.req.socket?.remoteAddress || '')
+    console.warn('[ws] rejected unauthorized connection:', info.origin || info.req.socket?.remoteAddress || '')
     return false
   },
 });
 
 // 进程退出时清理所有端口和连接
 function cleanupAndExit() {
-  console.log('[cleanup] 正在关闭所有服务...')
+  console.log('[cleanup] shutting down all services...')
   // 关闭所有串口
   Object.keys(parserArr).forEach((path) => {
     const item = parserArr[path]
@@ -3581,7 +3586,7 @@ function cleanupAndExit() {
   try { httpServer.close() } catch (e) { /* ignore */ }
   // 清除定时器
   if (playtimer) clearInterval(playtimer)
-  console.log('[cleanup] 清理完成')
+  console.log('[cleanup] cleanup done')
   process.exit(0)
 }
 
@@ -3685,9 +3690,9 @@ function flushSitSerialBuffer() {
         n++;
       }
     }
-    if (n) console.log('[flushSit] 报告生成后已清空坐垫串口接收缓冲，端口数=' + n);
+    if (n) console.log('[flushSit] sit cushion RX buffer flushed after report, ports=' + n);
   } catch (e) {
-    console.warn('[flushSit] 异常:', e.message);
+    console.warn('[flushSit] unexpected error:', e.message);
   }
 }
 
@@ -3847,7 +3852,7 @@ function parseData(parserArr, objs) {
         if (_shouldDebugLog) {
           const avgBefore = arr.reduce((a, b) => a + b, 0) / arr.length
           const avgBase = base.reduce((a, b) => a + b, 0) / base.length
-          console.log('[parseData] %s 减基线: arrLen=%d, baseLen=%d, avgBefore=%.1f, avgBase=%.1f', gloveType, arr.length, base.length, avgBefore, avgBase)
+          console.log('[parseData] %s baseline subtracted: arrLen=%d, baseLen=%d, avgBefore=%.1f, avgBase=%.1f', gloveType, arr.length, base.length, avgBefore, avgBase)
         }
         arr = arr.map((v, i) => {
           const diff = v - (base[i] || 0)
@@ -3855,10 +3860,10 @@ function parseData(parserArr, objs) {
         })
         if (_shouldDebugLog) {
           const avgAfter = arr.reduce((a, b) => a + b, 0) / arr.length
-          console.log('[parseData] %s 减基线后: avgAfter=%.1f', gloveType, avgAfter)
+          console.log('[parseData] %s after baseline: avgAfter=%.1f', gloveType, avgAfter)
         }
       } else if (_shouldDebugLog && arr.length) {
-        console.log('[parseData] %s 无基线, 直接推送原始数据, avg=%.1f', gloveType, arr.reduce((a, b) => a + b, 0) / arr.length)
+        console.log('[parseData] %s no baseline, pushing raw data, avg=%.1f', gloveType, arr.reduce((a, b) => a + b, 0) / arr.length)
       }
       json[gloveType].status = 'online'
       json[gloveType].arr = arr
@@ -4114,7 +4119,7 @@ async function connectPort() {
                     syncMacInfoType(path, dataItem.type, false)
                   }
                 } catch (err) {
-                  console.log('[foot] 服务器查询失败:', err.message)
+                  console.log('[foot] server query failed:', err.message)
                   dataItem.premission = false
                   syncMacInfoType(path, dataItem.type, false)
                 }
@@ -4131,7 +4136,7 @@ async function connectPort() {
         if (pointArr.length == 18) {
           if (!global._18count) global._18count = 0
           global._18count++
-          if (global._18count <= 5) console.log('[IMU-DEBUG] 收到18字节帧(独立IMU)! count=%d', global._18count)
+          if (global._18count <= 5) console.log('[IMU-DEBUG] 18-byte frame received (standalone IMU)! count=%d', global._18count)
           const length = pointArr.length
           const arr = pointArr.splice(2, length)
           dataItem.rotate = bytes4ToInt10(arr)
@@ -4242,7 +4247,7 @@ async function connectPort() {
             fullFrame = true  // 256 字节完整帧
           } else {
             dataItem.arr = sensorData  // 128 字节不完整帧（Packet1 缓存丢失）
-            console.log('[glove] Packet1缓存丢失, sensorType=%d, 只有%d字节, cacheKeys=%s',
+            console.log('[glove] Packet1 cache missing, sensorType=%d, only %d bytes, cacheKeys=%s',
               sensorType, sensorData.length, JSON.stringify(Object.keys(glovePacket1Cache)))
           }
 
@@ -4334,7 +4339,7 @@ async function connectPort() {
           if (filterMode) {
             applyFootFilter(flippedArr, filterMode, dataItem.type)
           } else {
-            console.log('[坏线补值] filterMode为null, activeSampleType=%s, type=%s, typeof=%s', activeSampleType, dataItem.type, typeof activeSampleType)
+            console.log('[badLineFill] filterMode is null, activeSampleType=%s, type=%s, typeof=%s', activeSampleType, dataItem.type, typeof activeSampleType)
           }
           dataItem.arr = flippedArr
           if ((dataItem.type === 'foot' || (currentRegion === 'beijing' && activeSampleType === '4' && dataItem.type === 'foot4')) && lastFootPointArr.length) {
@@ -4626,7 +4631,7 @@ function ensureMatrixNameColumn(db) {
       // IF NOT EXISTS 幂等：老库首次建(几秒)、之后跳过；新库建空索引。
       db.run('CREATE INDEX IF NOT EXISTS idx_matrix_aid_st ON matrix(assessment_id, sample_type)', (e) => {
         if (e) console.error('CREATE INDEX idx_matrix_aid_st failed:', e)
-        else console.log('[db] matrix(assessment_id,sample_type) 索引已就绪')
+        else console.log('[db] matrix(assessment_id,sample_type) index ready')
       })
       // 部分流程按日期定位数据(WHERE date=?)，同样避免全表扫描
       db.run('CREATE INDEX IF NOT EXISTS idx_matrix_date ON matrix(date)', (e) => {

@@ -1,3 +1,8 @@
+// 终端输出安全：非中文 Windows 控制台下中文会乱码甚至卡住，统一转义成 ASCII。
+// 必须在日志模块之前安装，保证所有 console 输出都经过这一层。
+const { installConsoleAsciiSafety } = require('./util/consoleSafe')
+installConsoleAsciiSafety()
+
 const { configureLogging } = require('./util/configureLogging')
 configureLogging('progress')
 
@@ -798,7 +803,7 @@ app.whenReady().then(async () => {
   //     initAutoUpdater(allWindows[0])
   //   }
   // }
-  console.log('[updater] 自动更新已关闭')
+  console.log('[updater] auto-update is disabled')
 
   // const data1 = await getCsvData('D:/jqtoolsWin - 副本/python/app/静态数据集1.csv')
 

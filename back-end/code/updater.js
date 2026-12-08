@@ -48,17 +48,17 @@ function probeUrl(url, timeoutMs = 3000) {
 function startAutomaticChecks(mainWindow) {
   // 启动后延迟检查更新（给应用5秒启动时间）
   setTimeout(() => {
-    console.log('[updater] 启动后首次检查更新')
+    console.log('[updater] first update check after startup')
     autoUpdater.checkForUpdates().catch(err => {
-      console.error('[updater] 启动检查更新失败:', err.message)
+      console.error('[updater] startup update check failed:', err.message)
     })
   }, 5000)
 
-  // 定时检查更新
+  // scheduled update check
   checkTimer = setInterval(() => {
-    console.log('[updater] 定时检查更新')
+    console.log('[updater] scheduled update check')
     autoUpdater.checkForUpdates().catch(err => {
-      console.error('[updater] 定时检查更新失败:', err.message)
+      console.error('[updater] scheduled update check failed:', err.message)
     })
   }, CHECK_INTERVAL)
 }
@@ -75,7 +75,7 @@ function registerUpdaterIpcHandlers() {
       const result = await autoUpdater.checkForUpdates()
       return { success: true, data: result }
     } catch (err) {
-      console.error('[updater] 检查更新失败:', err.message)
+      console.error('[updater] update check failed:', err.message)
       return { success: false, error: err.message }
     }
   })
@@ -88,7 +88,7 @@ function registerUpdaterIpcHandlers() {
       await autoUpdater.downloadUpdate()
       return { success: true }
     } catch (err) {
-      console.error('[updater] 下载更新失败:', err.message)
+      console.error('[updater] update download failed:', err.message)
       return { success: false, error: err.message }
     }
   })
@@ -147,16 +147,16 @@ function initAutoUpdater(mainWindow) {
 
   // 检查更新时
   autoUpdater.on('checking-for-update', () => {
-    console.log('[updater] 正在检查更新...')
+    console.log('[updater] checking for updates...')
     sendToRenderer(mainWindow, 'update-status', {
       status: 'checking',
-      message: '正在检查更新...'
+      message: 'checking for updates...'
     })
   })
 
   // 发现新版本
   autoUpdater.on('update-available', (info) => {
-    console.log('[updater] 发现新版本:', info.version)
+    console.log('[updater] new version found:', info.version)
     sendToRenderer(mainWindow, 'update-status', {
       status: 'available',
       message: `发现新版本 v${info.version}`,
@@ -168,7 +168,7 @@ function initAutoUpdater(mainWindow) {
 
   // 没有新版本
   autoUpdater.on('update-not-available', (info) => {
-    console.log('[updater] 当前已是最新版本:', info.version)
+    console.log('[updater] already up to date:', info.version)
     sendToRenderer(mainWindow, 'update-status', {
       status: 'not-available',
       message: '当前已是最新版本',
@@ -179,7 +179,7 @@ function initAutoUpdater(mainWindow) {
   // 下载进度
   autoUpdater.on('download-progress', (progress) => {
     const percent = Math.round(progress.percent)
-    console.log(`[updater] 下载进度: ${percent}%`)
+    console.log(`[updater] download progress: ${percent}%`)
     sendToRenderer(mainWindow, 'update-status', {
       status: 'downloading',
       message: `正在下载更新: ${percent}%`,
@@ -192,7 +192,7 @@ function initAutoUpdater(mainWindow) {
 
   // 下载完成
   autoUpdater.on('update-downloaded', (info) => {
-    console.log('[updater] 更新下载完成:', info.version)
+    console.log('[updater] update downloaded:', info.version)
     sendToRenderer(mainWindow, 'update-status', {
       status: 'downloaded',
       message: `v${info.version} 已下载完成，重启即可安装`,
@@ -202,7 +202,7 @@ function initAutoUpdater(mainWindow) {
 
   // 更新错误
   autoUpdater.on('error', (err) => {
-    console.error('[updater] 更新错误:', err.message)
+    console.error('[updater] update error:', err.message)
     sendToRenderer(mainWindow, 'update-status', {
       status: 'error',
       message: `更新检查失败: ${err.message}`
@@ -213,7 +213,7 @@ function initAutoUpdater(mainWindow) {
   probeUrl(updateInfoUrl).then((result) => {
     if (!result.ok) {
       const reason = result.statusCode || result.error || 'unknown'
-      console.warn(`[updater] 更新源不可用，跳过自动检查: ${updateInfoUrl} (${reason})`)
+      console.warn(`[updater] update source unavailable, skipping auto check: ${updateInfoUrl} (${reason})`)
       return
     }
     startAutomaticChecks(mainWindow)

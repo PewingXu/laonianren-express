@@ -274,7 +274,7 @@ async function callPython(funcName, params = {}, options = {}) {
     });
 
     child.stdin.on('error', (err) => {
-      console.error(`[Python] stdin 写入错误: ${err.message}`);
+      console.error(`[Python] stdin write error: ${err.message}`);
     });
 
     child.on('close', (code, signal) => {
@@ -321,13 +321,13 @@ async function callPython(funcName, params = {}, options = {}) {
     try {
       child.stdin.write(inputData, (writeErr) => {
         if (writeErr) {
-          console.error(`[Python] stdin.write 回调错误: ${writeErr.message}`);
+          console.error(`[Python] stdin.write callback error: ${writeErr.message}`);
           return;
         }
         try {
           child.stdin.end();
         } catch (endErr) {
-          console.error(`[Python] stdin.end 错误: ${endErr.message}`);
+          console.error(`[Python] stdin.end error: ${endErr.message}`);
         }
       });
     } catch (writeErr) {

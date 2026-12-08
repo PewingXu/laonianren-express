@@ -187,7 +187,7 @@ function _airBedServer({ sensor_data }) {
 // ============================================================
 
 function _generateFootPressureReport(params) {
-  console.warn('[Algorithm] generate_foot_pressure_report: 待实现');
+  console.warn('[Algorithm] generate_foot_pressure_report: not implemented yet');
   return { status: 'not_implemented' };
 }
 

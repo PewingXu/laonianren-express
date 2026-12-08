@@ -206,7 +206,7 @@ def main():
         func_name = params.get('func', '')
         func_params = params.get('params', {})
 
-        print(f"[bridge.py] 调用函数: {func_name}", file=sys.stderr)
+        print(f"[bridge.py] calling function: {func_name}", file=sys.stderr)
 
         if func_name not in FUNC_REGISTRY:
             _output_result(False, error=(
@@ -226,7 +226,7 @@ def main():
 
     except Exception as e:
         error_msg = f"{type(e).__name__}: {str(e)}\n{traceback.format_exc()}"
-        print(f"[bridge.py] 错误: {error_msg}", file=sys.stderr)
+        print(f"[bridge.py] error: {error_msg}", file=sys.stderr)
         _output_result(False, error=error_msg)
 
 

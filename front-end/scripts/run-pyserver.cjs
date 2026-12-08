@@ -66,7 +66,13 @@ console.log(`[pyserver] Serving API from: ${apiServerPath}`);
 const child = spawn(pythonCommand, [apiServerPath], {
   cwd: frontEndRoot,
   stdio: 'inherit',
-  env: process.env,
+  env: {
+    ...process.env,
+    // 非中文 Windows 上 Python 默认用本地代码页输出，遇中文会报错/输出异常，统一按 UTF-8
+    PYTHONUTF8: '1',
+    PYTHONIOENCODING: process.env.PYTHONIOENCODING || 'utf-8',
+    PYTHONUNBUFFERED: '1',
+  },
   windowsHide: false,
 });
 
