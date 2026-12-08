@@ -1,11 +1,8 @@
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAssessment } from '../contexts/AssessmentContext';
 import ComprehensiveReport from '../components/report/ComprehensiveReport';
 import { buildComprehensiveScoreResult } from '../lib/assessmentScoring';
-import { parseRosterFile } from '../lib/rosterImport';
-import { deriveStatusMap } from '../lib/rosterService';
-import { getHistory } from '../lib/historyService';
 import { getDeviceRegion, setDeviceRegion, REGION_LABEL } from '../lib/deviceRegion';
 import { backendBridge } from '../lib/BackendBridge';
 
@@ -80,199 +77,41 @@ const DEVICE_LABELS = {
   foot4: '脚垫4',
 };
 
-/* ─── 切换/补填评估对象弹窗（名单模式）─── */
-function PatientSwitchDialog({ open, patient, onClose, onConfirm }) {
-  const [gender, setGender] = useState('');
+/* ─── 开始评估：填写对象信息（姓名 / 年龄 / 性别）─── */
+function StartAssessmentDialog({ open, onClose, onConfirm }) {
+  const [name, setName] = useState('');
   const [age, setAge] = useState('');
-
-  useEffect(() => {
-    if (open && patient) {
-      setGender(patient.gender || '');
-      setAge(patient.age != null && patient.age !== '' ? String(patient.age) : '');
-    }
-  }, [open, patient]);
-
-  if (!open || !patient) return null;
-
-  const info = [patient.id && `编号 ${patient.id}`, patient.region].filter(Boolean).join('   ·   ') || '—';
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center zeiss-overlay animate-fadeIn">
-      <div className="zeiss-dialog p-8 w-[460px] max-w-[90vw] animate-scaleIn">
-        <h3 className="text-lg font-bold mb-1" style={{ color: 'var(--text-primary)' }}>当前评估对象</h3>
-        <p className="text-sm mb-5" style={{ color: 'var(--text-tertiary)' }}>请核对对象信息，并补充性别 / 年龄（可留空）</p>
-
-        {/* 只读信息卡 */}
-        <div className="rounded-xl p-4 mb-5 flex items-center gap-3" style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border-light)' }}>
-          <div className="w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-bold shrink-0" style={{ background: 'var(--zeiss-blue)' }}>
-            {(patient.name || '?')[0]}
-          </div>
-          <div className="min-w-0">
-            <div className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>{patient.name || '（未命名）'}</div>
-            <div className="text-xs mt-0.5" style={{ color: 'var(--text-tertiary)' }}>{info}</div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-tertiary)' }}>性别</label>
-            <select value={gender} onChange={e => setGender(e.target.value)} className="zeiss-select">
-              <option value="">未填</option>
-              <option value="男">男</option>
-              <option value="女">女</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-tertiary)' }}>年龄</label>
-            <input type="number" min="0" max="120" value={age} onChange={e => setAge(e.target.value)}
-              placeholder="可留空" className="zeiss-input" />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 mt-7">
-          <button onClick={onClose} className="zeiss-btn-secondary py-3">取消</button>
-          <button
-            onClick={() => onConfirm({ gender: gender || '', age: age === '' ? '' : (Number(age) || '') })}
-            className="py-3 rounded-[10px] font-semibold text-sm text-white border-none cursor-pointer transition-all"
-            style={{ background: 'var(--zeiss-blue)' }}>
-            进入评估
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ─── 名单导入弹窗 ─── */
-const DETECT_LABELS = { id: '编号', name: '姓名', region: '地区', gender: '性别', age: '年龄', weight: '体重' };
-function RosterImportDialog({ open, hasExisting, onClose, onImported }) {
-  const [parsing, setParsing] = useState(false);
-  const [result, setResult] = useState(null);
+  const [gender, setGender] = useState('');
   const [error, setError] = useState('');
-  const fileInputRef = useRef(null);
 
   useEffect(() => {
-    if (open) { setParsing(false); setResult(null); setError(''); }
+    if (open) { setName(''); setAge(''); setGender(''); setError(''); }
   }, [open]);
 
   if (!open) return null;
 
-  const handleFile = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setParsing(true); setError(''); setResult(null);
-    try {
-      const r = await parseRosterFile(file);
-      if (!r.list.length) setError('未解析到有效名单行，请检查表格是否有“姓名 / 编号”列。');
-      else setResult(r);
-    } catch (err) {
-      setError('解析失败：' + (err?.message || String(err)));
-    } finally {
-      setParsing(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center zeiss-overlay animate-fadeIn">
-      <div className="zeiss-dialog p-8 w-[560px] max-w-[92vw] animate-scaleIn">
-        <h3 className="text-lg font-bold mb-1" style={{ color: 'var(--text-primary)' }}>导入评估名单</h3>
-        <p className="text-sm mb-5" style={{ color: 'var(--text-tertiary)' }}>
-          选择 Excel 文件（.xlsx），自动识别 编号 / 姓名 / 地点 等列{hasExisting ? '；将追加到现有名单（同编号自动去重，不会覆盖之前导入的）' : ''}
-        </p>
-
-        <input ref={fileInputRef} type="file" accept=".xlsx,.xls" onChange={handleFile} className="hidden" id="roster-file-input" />
-        <label htmlFor="roster-file-input"
-          className="block rounded-xl border-2 border-dashed p-6 text-center cursor-pointer mb-4 transition-all"
-          style={{ borderColor: 'var(--border-light)', background: 'var(--bg-tertiary)' }}>
-          <span className="text-sm font-medium" style={{ color: 'var(--zeiss-blue)' }}>点击选择 Excel 文件</span>
-        </label>
-
-        {parsing && <p className="text-sm" style={{ color: 'var(--text-tertiary)' }}>解析中…</p>}
-        {error && <p className="text-sm" style={{ color: '#DC2626' }}>{error}</p>}
-
-        {result && (
-          <div className="rounded-xl p-4 mb-4" style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border-light)' }}>
-            <div className="text-sm font-semibold mb-2 flex flex-wrap items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
-              共 {result.total} 人 · 识别列：
-              {Object.keys(result.detected).map(k => (
-                <span key={k} className="px-2 py-0.5 rounded text-[11px]" style={{ background: '#E8F2FF', color: '#0066CC' }}>
-                  {DETECT_LABELS[k] || k}={result.detected[k]}
-                </span>
-              ))}
-            </div>
-            <div className="text-xs max-h-32 overflow-y-auto" style={{ color: 'var(--text-tertiary)' }}>
-              {result.list.slice(0, 5).map((p, i) => (
-                <div key={i} className="py-0.5">
-                  {[p.id, p.name, p.region, p.gender, p.age && `${p.age}岁`].filter(Boolean).join(' · ')}
-                </div>
-              ))}
-              {result.total > 5 && <div className="py-0.5 opacity-60">…… 其余 {result.total - 5} 人</div>}
-            </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-3 mt-2">
-          <button onClick={onClose} className="zeiss-btn-secondary py-3">取消</button>
-          <button onClick={() => result && onImported(result.list)} disabled={!result}
-            className="py-3 rounded-[10px] font-semibold text-sm transition-all border-none"
-            style={{ background: result ? 'var(--zeiss-blue)' : '#E8ECF0', color: result ? 'white' : 'var(--text-muted)', cursor: result ? 'pointer' : 'not-allowed' }}>
-            确认导入{result ? `（${result.total}）` : ''}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ─── 名单管理面板 ─── */
-/* ─── 临时加入新用户弹窗 ─── */
-function AddPatientDialog({ open, roster, defaultRegion, onClose, onConfirm }) {
-  const [id, setId] = useState('');
-  const [name, setName] = useState('');
-  const [gender, setGender] = useState('');
-  const [age, setAge] = useState('');
-  const [region, setRegion] = useState('');
-  const [otherRegion, setOtherRegion] = useState('');
-  const [error, setError] = useState('');
-  const regions = useMemo(() => [...new Set((roster || []).map(p => p.region).filter(Boolean))], [roster]);
-
-  useEffect(() => {
-    if (open) {
-      setId(''); setName(''); setGender(''); setAge('');
-      setRegion(defaultRegion || (regions.length ? regions[0] : '__other__'));
-      setOtherRegion(''); setError('');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, defaultRegion]);
-
-  if (!open) return null;
-
   const submit = () => {
-    const tid = id.trim();
-    const tname = name.trim();
-    const finalRegion = (region === '__other__' ? otherRegion : region).trim();
-    if (!tid) { setError('请填写编号(ID)'); return; }
-    if (!tname) { setError('请填写姓名'); return; }
-    // ID 唯一：编号重复时用新输入覆盖旧记录（不再拒绝）；姓名可重复
-    onConfirm({ id: tid, name: tname, region: finalRegion, gender, age: age === '' ? '' : (Number(age) || ''), weight: '' });
+    const n = name.trim();
+    if (!n) { setError('请输入姓名'); return; }
+    onConfirm({ name: n, age: age === '' ? '' : (Number(age) || ''), gender });
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center zeiss-overlay animate-fadeIn">
-      <div className="zeiss-dialog p-8 w-[440px] max-w-[90vw] animate-scaleIn">
-        <h3 className="text-lg font-bold mb-1" style={{ color: 'var(--text-primary)' }}>临时加入新用户</h3>
-        <p className="text-sm mb-5" style={{ color: 'var(--text-tertiary)' }}>现场临时人员，编号必须唯一</p>
-        <div className="space-y-4">
+      <div className="zeiss-dialog p-8 w-[460px] max-w-[90vw] animate-scaleIn">
+        <h3 className="text-lg font-bold mb-1" style={{ color: 'var(--text-primary)' }}>填写评估对象</h3>
+        <p className="text-sm mb-5" style={{ color: 'var(--text-tertiary)' }}>输入姓名、年龄、性别后开始评估</p>
+
+        <div className="space-y-3">
           <div>
-            <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-tertiary)' }}>编号 (ID) *</label>
-            <input value={id} onChange={e => { setId(e.target.value); setError(''); }} placeholder="请输入唯一编号" className="zeiss-input" />
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-tertiary)' }}>姓名 *</label>
-            <input value={name} onChange={e => { setName(e.target.value); setError(''); }} placeholder="请输入姓名" className="zeiss-input" />
+            <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-tertiary)' }}>姓名</label>
+            <input value={name} onChange={e => { setName(e.target.value); setError(''); }} className="zeiss-input" placeholder="请输入姓名" autoFocus />
           </div>
           <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-tertiary)' }}>年龄</label>
+              <input type="number" min="0" max="120" value={age} onChange={e => setAge(e.target.value)} className="zeiss-input" placeholder="请输入年龄" />
+            </div>
             <div>
               <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-tertiary)' }}>性别</label>
               <select value={gender} onChange={e => setGender(e.target.value)} className="zeiss-select">
@@ -281,143 +120,13 @@ function AddPatientDialog({ open, roster, defaultRegion, onClose, onConfirm }) {
                 <option value="女">女</option>
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-tertiary)' }}>年龄</label>
-              <input type="number" min="0" max="120" value={age} onChange={e => setAge(e.target.value)} placeholder="可留空" className="zeiss-input" />
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-tertiary)' }}>地区</label>
-            <select value={region} onChange={e => setRegion(e.target.value)} className="zeiss-select">
-              {regions.map(r => <option key={r} value={r}>{r}</option>)}
-              <option value="__other__">其它（手动输入新地区）</option>
-            </select>
-            {region === '__other__' && (
-              <input value={otherRegion} onChange={e => setOtherRegion(e.target.value)} placeholder="输入新地区名称" className="zeiss-input mt-2" />
-            )}
           </div>
         </div>
         {error && <p className="text-sm mt-3" style={{ color: '#DC2626' }}>{error}</p>}
+
         <div className="grid grid-cols-2 gap-3 mt-7">
           <button onClick={onClose} className="zeiss-btn-secondary py-3">取消</button>
-          <button onClick={submit} className="py-3 rounded-[10px] font-semibold text-sm text-white border-none cursor-pointer transition-all" style={{ background: 'var(--zeiss-blue)' }}>加入并开始</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function RosterPanel({ open, roster, currentId, onClose, onPick, onClear, onAddPatient }) {
-  const [keyword, setKeyword] = useState('');
-  const [sortBy, setSortBy] = useState('id');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [regionFilter, setRegionFilter] = useState('all');
-  const [statusMap, setStatusMap] = useState({});
-  useEffect(() => {
-    if (!open) return undefined;
-    let cancelled = false;
-    getHistory().then(h => { if (!cancelled) setStatusMap(deriveStatusMap(roster, h)); }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [roster, open]);
-
-  if (!open) return null;
-
-  const catOf = (p) => {
-    const c = statusMap[p.id]?.completed || 0;
-    return c === 4 ? 'done' : c > 0 ? 'partial' : 'notStarted';
-  };
-  const doneCount = roster.filter(p => catOf(p) === 'done').length;
-  const partialCount = roster.filter(p => catOf(p) === 'partial').length;
-  const notStartedCount = roster.filter(p => catOf(p) === 'notStarted').length;
-
-  const regions = [...new Set(roster.map(p => p.region).filter(Boolean))];
-  const filtered = roster.filter(p => {
-    if (keyword && !((p.name || '').includes(keyword) || String(p.id || '').includes(keyword))) return false;
-    if (statusFilter !== 'all' && catOf(p) !== statusFilter) return false;
-    if (regionFilter !== 'all' && p.region !== regionFilter) return false;
-    return true;
-  });
-  const items = [...filtered].sort((a, b) => {
-    if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '', 'zh');
-    if (sortBy === 'status') return (statusMap[b.id]?.completed || 0) - (statusMap[a.id]?.completed || 0);
-    return String(a.id || '').localeCompare(String(b.id || ''), 'zh', { numeric: true });
-  });
-
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end zeiss-overlay animate-fadeIn" onClick={onClose}>
-      <div className="h-full w-[420px] max-w-[92vw] flex flex-col" style={{ background: 'var(--bg-secondary)' }} onClick={e => e.stopPropagation()}>
-        <div className="px-5 py-4 border-b shrink-0" style={{ borderColor: 'var(--border-light)' }}>
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>评估名单 · {roster.length} 人</h3>
-            <button onClick={onClose} className="zeiss-btn-ghost text-xs">关闭</button>
-          </div>
-          <div className="flex items-center gap-3 text-xs mb-2">
-            <span style={{ color: 'var(--success)' }}>已完成 {doneCount}</span>
-            <span style={{ color: '#D97706' }}>部分未完成 {partialCount}</span>
-            <span style={{ color: 'var(--text-muted)' }}>未开始 {notStartedCount}</span>
-          </div>
-          <input value={keyword} onChange={e => setKeyword(e.target.value)} placeholder="按姓名 / 编号搜索" className="zeiss-input mb-2" />
-          {regions.length > 1 && (
-            <div className="flex items-center gap-1.5 text-xs mb-2 flex-wrap">
-              <span style={{ color: 'var(--text-tertiary)' }}>地区：</span>
-              <button onClick={() => setRegionFilter('all')} className="px-2 py-1 rounded transition-all"
-                style={{ background: regionFilter === 'all' ? '#E8F2FF' : 'transparent', color: regionFilter === 'all' ? '#0066CC' : 'var(--text-tertiary)' }}>全部</button>
-              {regions.map(r => (
-                <button key={r} onClick={() => setRegionFilter(r)} className="px-2 py-1 rounded transition-all"
-                  style={{ background: regionFilter === r ? '#E8F2FF' : 'transparent', color: regionFilter === r ? '#0066CC' : 'var(--text-tertiary)' }}>{r}</button>
-              ))}
-            </div>
-          )}
-          <div className="flex items-center gap-1.5 text-xs mb-2 flex-wrap">
-            <span style={{ color: 'var(--text-tertiary)' }}>状态：</span>
-            {[['all', '全部'], ['notStarted', '未开始'], ['partial', '部分未完成'], ['done', '已完成']].map(([k, label]) => (
-              <button key={k} onClick={() => setStatusFilter(k)} className="px-2 py-1 rounded transition-all"
-                style={{ background: statusFilter === k ? '#E8F2FF' : 'transparent', color: statusFilter === k ? '#0066CC' : 'var(--text-tertiary)' }}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center gap-2 text-xs">
-            <span style={{ color: 'var(--text-tertiary)' }}>排序：</span>
-            {[['id', '编号'], ['name', '姓名'], ['status', '状态']].map(([k, label]) => (
-              <button key={k} onClick={() => setSortBy(k)} className="px-2 py-1 rounded transition-all"
-                style={{ background: sortBy === k ? '#E8F2FF' : 'transparent', color: sortBy === k ? '#0066CC' : 'var(--text-tertiary)' }}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto">
-          {items.map((p) => {
-            const st = statusMap[p.id] || { completed: 0, total: 4 };
-            const isCurrent = p.id === currentId && currentId != null;
-            const statusColor = st.completed === 4 ? 'var(--success)' : st.completed > 0 ? '#D97706' : 'var(--text-muted)';
-            const statusText = st.completed === 4 ? '已完成' : st.completed > 0 ? `进行中 ${st.completed}/4` : '未开始';
-            return (
-              <button key={p.id || p.name} onClick={() => onPick(p)}
-                className="w-full px-5 py-3 flex items-center justify-between border-b text-left transition-all hover:opacity-80"
-                style={{ borderColor: 'var(--border-light)', background: isCurrent ? '#E8F2FF' : 'transparent' }}>
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {p.name}{isCurrent && <span className="text-[10px] ml-1.5" style={{ color: '#0066CC' }}>· 当前</span>}
-                  </div>
-                  <div className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>{[p.id, p.region].filter(Boolean).join(' · ')}</div>
-                </div>
-                <span className="text-[11px] font-medium shrink-0 ml-2" style={{ color: statusColor }}>{statusText}</span>
-              </button>
-            );
-          })}
-          {!items.length && <div className="px-5 py-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>无匹配对象</div>}
-        </div>
-
-        <div className="px-5 py-3 border-t shrink-0 flex justify-between items-center" style={{ borderColor: 'var(--border-light)' }}>
-          <button onClick={onAddPatient} className="text-sm font-bold px-5 py-2.5 rounded-lg flex items-center gap-2 transition-all"
-            style={{ color: 'white', background: 'var(--zeiss-blue)', border: 'none', boxShadow: '0 2px 8px rgba(0,102,204,0.25)' }}>
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" /></svg>
-            加入用户
-          </button>
-          <button onClick={onClear} className="text-xs font-medium" style={{ color: '#DC2626' }}>清空名单</button>
+          <button onClick={submit} className="py-3 rounded-[10px] font-semibold text-sm text-white border-none cursor-pointer transition-all" style={{ background: 'var(--zeiss-blue)' }}>进入评估</button>
         </div>
       </div>
     </div>
@@ -537,7 +246,6 @@ export default function Dashboard() {
     institution, patientInfo, setPatientInfo, assessments, resetAssessment, startNewSession,
     deviceConnStatus, deviceOnlineMap, macInfo, connectAllDevices, disconnectAllDevices,
     rescanDevices, rescanLoading,
-    sessionId, roster, rosterCurrentId, importRoster, switchToPatient, updateCurrentExtra, clearRoster,
     reportStatuses, runReportQueue, skipReport, retryReport,
   } = useAssessment();
   const [showResetConfirm, setShowResetConfirm] = useState(null);
@@ -546,21 +254,16 @@ export default function Dashboard() {
   const [showSitStandTip, setShowSitStandTip] = useState(false);
   const [sitStandTipPath, setSitStandTipPath] = useState('');
   const [showComprehensiveReport, setShowComprehensiveReport] = useState(false);
-  // 名单相关
-  const [showImport, setShowImport] = useState(false);
-  const [showRosterPanel, setShowRosterPanel] = useState(false);
-  const [showAddPatient, setShowAddPatient] = useState(false);
-  const [searchKeyword, setSearchKeyword] = useState('');
+  // 开始评估：填写姓名 / 年龄 / 性别
+  const [showStartDialog, setShowStartDialog] = useState(false);
+  const [startPath, setStartPath] = useState('');
   const [deviceRegion, setDeviceRegionState] = useState(getDeviceRegion());
-  const [switchTarget, setSwitchTarget] = useState(null);
-  const [showNextConfirm, setShowNextConfirm] = useState(null);
-  const nextPromptedRef = useRef(null);
 
   const handleStart = (path) => {
     if (!patientInfo) {
-      // 未选定评估对象：引导去名单选择（无名单则去导入）
-      if (roster.length > 0) setShowRosterPanel(true);
-      else setShowImport(true);
+      // 未填写评估对象：先填姓名 / 年龄 / 性别，再进入该项评估
+      setStartPath(path);
+      setShowStartDialog(true);
       return;
     }
     // 握力评估需要先提示用户带好手套
@@ -601,39 +304,34 @@ export default function Dashboard() {
   // 有已采集待生成的报告 → 首页显示「生成报告」按钮（手动点击才生成，不再自动跑）
   const hasPendingReports = rsQueued > 0;
 
-  // ─── 名单导入 / 切换 ───
-  const handleImported = (list) => {
-    importRoster(list);
-    setShowImport(false);
-    // 导入后不自动选人：停在首页，由操作员用搜索框搜要测的对象（第一个不一定是表里第一个）
+  // ─── 填写对象信息后开始评估 ───
+  const startWithPatient = ({ name, age, gender }) => {
+    startNewSession();
+    setPatientInfo({
+      name,
+      id: '',
+      region: '',
+      gender: gender || '',
+      age: age === '' ? '' : age,
+      weight: '',
+    });
+    setShowStartDialog(false);
+    const path = startPath;
+    setStartPath('');
+    if (path === '/assessment/grip') {
+      setGripTipPath(path);
+      setShowGripTip(true);
+    } else if (path === '/assessment/sitstand') {
+      setSitStandTipPath(path);
+      setShowSitStandTip(true);
+    } else if (path) {
+      navigate(path);
+    }
   };
 
-  const handlePickPatient = (p) => {
-    setShowRosterPanel(false);
-    setSwitchTarget(p);
-  };
-
-  const handleAddPatient = (newPatient) => {
-    importRoster([newPatient]); // 追加到名单（编号唯一已在弹窗校验）
-    setShowAddPatient(false);
-    setShowRosterPanel(false);
-    switchToPatient(newPatient); // 信息已在弹窗填全，直接设为当前对象（不再弹切换窗）
-  };
-
-  const handleSwitchConfirm = ({ gender, age }) => {
-    const p = switchTarget;
-    if (!p) return;
-    switchToPatient({ ...p, gender: gender || '', age });
-    updateCurrentExtra({ gender: gender || '', age });
-    setSwitchTarget(null);
-  };
-
-  // 切到名单中相对当前对象的下一位（dir=1）/上一位（dir=-1），弹切换窗确认
-  const goAdjacentPatient = (dir) => {
-    if (!roster.length) return;
-    const idx = rosterCurrentId != null ? roster.findIndex(r => r.id === rosterCurrentId) : -1;
-    const target = roster[idx + dir];
-    if (target) setSwitchTarget(target);
+  const handleChangePatient = () => {
+    setStartPath('');
+    setShowStartDialog(true);
   };
 
   // （已按需求移除"做满四项自动提示切换下一位"：不再每次自动弹提示，换人由操作员手动点「下一位」）
@@ -658,18 +356,6 @@ export default function Dashboard() {
     () => currentRecord ? buildComprehensiveScoreResult(assessments, patientInfo || {}) : null,
     [currentRecord, assessments, patientInfo],
   );
-  // 名单中尚未完成四项筛查的人（缺检提醒）——getHistory 现为异步
-  const [pendingPatients, setPendingPatients] = useState([]);
-  useEffect(() => {
-    if (!roster.length) { setPendingPatients([]); return undefined; }
-    let cancelled = false;
-    getHistory().then(h => {
-      if (cancelled) return;
-      const statusMap = deriveStatusMap(roster, h);
-      setPendingPatients(roster.filter(p => (statusMap[p.id]?.completed || 0) < 4));
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [roster, assessments]);
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden" style={{ background: 'var(--bg-primary)' }}>
@@ -701,25 +387,6 @@ export default function Dashboard() {
 
           {institution && (
             <span className="text-sm font-medium hidden lg:inline" style={{ color: 'var(--text-secondary)' }}>{institution}</span>
-          )}
-          {/* 导入名单 / 名单管理 */}
-          <button onClick={() => setShowImport(true)}
-            className="flex items-center gap-1.5 md:gap-2 text-xs md:text-sm px-3 py-1.5 rounded-lg font-semibold transition-all"
-            style={{ color: '#0066CC', background: '#E8F2FF', border: '1px solid #0066CC30' }}>
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
-            </svg>
-            <span className="hidden sm:inline">导入名单</span>
-          </button>
-          {roster.length > 0 && (
-            <button onClick={() => setShowRosterPanel(true)}
-              className="flex items-center gap-1.5 md:gap-2 text-xs md:text-sm px-3 py-1.5 rounded-lg font-semibold transition-all"
-              style={{ color: '#7C3AED', background: '#F3EEFF', border: '1px solid #7C3AED30' }}>
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h7" />
-              </svg>
-              <span className="hidden sm:inline">名单 {roster.length}</span>
-            </button>
           )}
           <button onClick={() => navigate('/history')}
             className="zeiss-btn-ghost flex items-center gap-1.5 md:gap-2 text-xs md:text-sm">
@@ -780,88 +447,49 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* 当前测试者 / 搜索选人 + 缺检提醒 */}
-        {roster.length > 0 && (
-          <div className="mb-5 w-full max-w-[680px] rounded-2xl px-7 py-5"
-            style={{ background: '#EFF6FF', border: '1px solid #0066CC33' }}>
-            {patientInfo ? (
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="w-14 h-14 rounded-full flex items-center justify-center text-white text-xl font-bold shrink-0"
-                    style={{ background: 'var(--zeiss-blue)' }}>
-                    {(patientInfo.name || '?')[0]}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>当前：{patientInfo.name}</div>
-                    <div className="text-xs mt-1 truncate" style={{ color: 'var(--text-tertiary)' }}>
-                      {[patientInfo.id && `编号 ${patientInfo.id}`, patientInfo.region].filter(Boolean).join(' · ') || '—'}
-                      <span className="ml-2 font-medium" style={{ color: pendingPatients.length ? '#D97706' : '#059669' }}>
-                        · {pendingPatients.length ? `名单还有 ${pendingPatients.length} 人未完成` : '名单已全部完成'}
-                      </span>
-                    </div>
+        {/* 当前评估对象 */}
+        <div className="mb-5 w-full max-w-[680px] rounded-2xl px-7 py-5"
+          style={{ background: '#EFF6FF', border: '1px solid #0066CC33' }}>
+          {patientInfo ? (
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="w-14 h-14 rounded-full flex items-center justify-center text-white text-xl font-bold shrink-0"
+                  style={{ background: 'var(--zeiss-blue)' }}>
+                  {(patientInfo.name || '?')[0]}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>当前：{patientInfo.name}</div>
+                  <div className="text-xs mt-1 truncate" style={{ color: 'var(--text-tertiary)' }}>
+                    {[patientInfo.gender, patientInfo.age !== '' && patientInfo.age != null ? `${patientInfo.age} 岁` : ''].filter(Boolean).join(' · ') || '—'}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {hasPendingReports && (
-                    <button onClick={() => runReportQueue()}
-                      className="text-sm px-4 py-2 rounded-lg font-semibold"
-                      style={{ color: 'white', background: '#059669', border: 'none', cursor: 'pointer' }}>
-                      生成报告 ({rsQueued})
-                    </button>
-                  )}
-                  {/* 下一位：打开右侧名单面板，支持按姓名/编号模糊搜索 + 选择 + 手动新增，不再按 Excel 顺序自动读取 */}
-                  <button onClick={() => setShowRosterPanel(true)}
-                    className="text-sm px-4 py-2 rounded-lg font-semibold"
-                    style={{ color: 'white', background: 'var(--zeiss-blue)', border: 'none', cursor: 'pointer' }}>
-                    下一位 ›
-                  </button>
-                  <button onClick={() => setShowRosterPanel(true)}
-                    className="text-sm px-4 py-2 rounded-lg font-semibold"
-                    style={{ color: 'var(--zeiss-blue)', background: '#DBEAFE', border: '1px solid #0066CC33', cursor: 'pointer' }}>
-                    查看名单
-                  </button>
-                </div>
               </div>
-            ) : (
-              <div>
-                <div className="flex items-center gap-3">
-                  <svg className="w-5 h-5 shrink-0" fill="none" stroke="var(--zeiss-blue)" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
-                  <input type="text" value={searchKeyword} onChange={e => setSearchKeyword(e.target.value)}
-                    placeholder="输入姓名或编号，搜索评估对象" className="zeiss-input flex-1" autoFocus />
-                  <span className="text-xs shrink-0 font-medium" style={{ color: pendingPatients.length ? '#D97706' : '#059669' }}>
-                    {pendingPatients.length ? `还有 ${pendingPatients.length} 人未完成` : '已全部完成'}
-                  </span>
-                  <button onClick={() => setShowRosterPanel(true)}
-                    className="text-sm px-4 py-2 rounded-lg font-semibold shrink-0"
-                    style={{ color: 'var(--zeiss-blue)', background: '#DBEAFE', border: '1px solid #0066CC33', cursor: 'pointer' }}>
-                    查看名单
+              <div className="flex items-center gap-2 shrink-0">
+                {hasPendingReports && (
+                  <button onClick={() => runReportQueue()}
+                    className="text-sm px-4 py-2 rounded-lg font-semibold"
+                    style={{ color: 'white', background: '#059669', border: 'none', cursor: 'pointer' }}>
+                    生成报告 ({rsQueued})
                   </button>
-                </div>
-                {searchKeyword.trim() && (() => {
-                  const kw = searchKeyword.trim();
-                  const matched = roster.filter(p => (p.name || '').includes(kw) || String(p.id || '').includes(kw)).slice(0, 8);
-                  return (
-                    <div className="mt-3 rounded-lg overflow-hidden" style={{ border: '1px solid #0066CC22' }}>
-                      {matched.length ? matched.map(p => (
-                        <button key={p.id || p.name}
-                          onClick={() => { setSearchKeyword(''); setShowRosterPanel(false); setSwitchTarget(p); }}
-                          className="w-full px-4 py-2.5 flex items-center justify-between text-left border-b hover:opacity-80 transition-all"
-                          style={{ borderColor: '#0066CC11', background: 'white' }}>
-                          <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{p.name}</span>
-                          <span className="text-xs" style={{ color: 'var(--text-tertiary)' }}>{[p.id, p.region].filter(Boolean).join(' · ')}</span>
-                        </button>
-                      )) : (
-                        <div className="px-4 py-3 text-sm text-center" style={{ color: 'var(--text-muted)', background: 'white' }}>无匹配对象</div>
-                      )}
-                    </div>
-                  );
-                })()}
+                )}
+                <button onClick={handleChangePatient}
+                  className="text-sm px-4 py-2 rounded-lg font-semibold"
+                  style={{ color: 'white', background: 'var(--zeiss-blue)', border: 'none', cursor: 'pointer' }}>
+                  换人
+                </button>
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>尚未填写评估对象，请填写姓名 / 年龄 / 性别后开始</span>
+              <button onClick={() => setShowStartDialog(true)}
+                className="text-sm px-4 py-2 rounded-lg font-semibold shrink-0"
+                style={{ color: 'var(--zeiss-blue)', background: '#DBEAFE', border: '1px solid #0066CC33', cursor: 'pointer' }}>
+                填写信息
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* 四个评估卡片 */}
         <div className="dashboard-grid px-2">
@@ -958,23 +586,12 @@ export default function Dashboard() {
         <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>v2.0.0</span>
       </footer>
 
-      {/* 名单导入弹窗 */}
-      <RosterImportDialog open={showImport} hasExisting={roster.length > 0}
-        onClose={() => setShowImport(false)} onImported={handleImported} />
-
-      {/* 名单管理面板 */}
-      <RosterPanel open={showRosterPanel} roster={roster} currentId={rosterCurrentId}
-        onClose={() => setShowRosterPanel(false)} onPick={handlePickPatient}
-        onAddPatient={() => setShowAddPatient(true)}
-        onClear={() => { if (window.confirm('确认清空当前名单？')) { clearRoster(); setShowRosterPanel(false); } }} />
-
-      <AddPatientDialog open={showAddPatient} roster={roster}
-        defaultRegion={roster.find(p => p.region)?.region || ''}
-        onClose={() => setShowAddPatient(false)} onConfirm={handleAddPatient} />
-
-      {/* 切换/补填评估对象弹窗 */}
-      <PatientSwitchDialog open={!!switchTarget} patient={switchTarget}
-        onClose={() => setSwitchTarget(null)} onConfirm={handleSwitchConfirm} />
+      {/* 开始评估：填写对象信息 */}
+      <StartAssessmentDialog
+        open={showStartDialog}
+        onClose={() => setShowStartDialog(false)}
+        onConfirm={startWithPatient}
+      />
 
       {/* 报告收尾闸：采完4项回首页统一生成报告，未生成完/未处理失败项前盖屏，不放行下一位 */}
       {reportSettling && (
@@ -1024,42 +641,6 @@ export default function Dashboard() {
                 </div>
               ))}
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* 做满四项后自动提示切换下一位 */}
-      {showNextConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center zeiss-overlay animate-fadeIn">
-          <div className="zeiss-dialog p-8 w-[440px] max-w-[90vw] animate-scaleIn text-center">
-            <div className="w-12 h-12 mx-auto mb-4 rounded-full flex items-center justify-center" style={{ background: '#ECFDF5' }}>
-              <svg className="w-6 h-6" style={{ color: '#059669' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <h3 className="text-lg font-bold mb-2" style={{ color: 'var(--text-primary)' }}>
-              {showNextConfirm.currentName} 四项评估已完成
-            </h3>
-            {showNextConfirm.next ? (
-              <>
-                <p className="text-sm mb-6" style={{ color: 'var(--text-tertiary)' }}>
-                  是否切换到下一位：<span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{showNextConfirm.next.name}</span>
-                  {showNextConfirm.next.id ? `（编号 ${showNextConfirm.next.id}）` : ''}？
-                </p>
-                <div className="grid grid-cols-2 gap-3">
-                  <button onClick={() => setShowNextConfirm(null)} className="zeiss-btn-secondary py-3 text-sm">留在当前</button>
-                  <button onClick={() => { const n = showNextConfirm.next; setShowNextConfirm(null); setSwitchTarget(n); }}
-                    className="py-3 rounded-[10px] text-sm font-semibold text-white border-none cursor-pointer" style={{ background: '#059669' }}>
-                    切换到下一位
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="text-sm mb-6" style={{ color: 'var(--text-tertiary)' }}>名单已是最后一位，全部筛查完成。</p>
-                <button onClick={() => setShowNextConfirm(null)} className="zeiss-btn-primary w-full py-3 text-sm">知道了</button>
-              </>
-            )}
           </div>
         </div>
       )}
