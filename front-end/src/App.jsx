@@ -12,8 +12,8 @@ import AssessmentHistory from './pages/AssessmentHistory';
 import HistoryReportView from './pages/HistoryReportView';
 import HistoryComprehensiveView from './pages/HistoryComprehensiveView';
 import NotFound from './pages/NotFound';
-// 自动更新已按需求关闭（现场无网络、不需要），不再挂载 UpdateNotification
-// import UpdateNotification from './components/ui/UpdateNotification';
+// 自动更新：从 GitHub Releases 检查新版本并提示安装
+import UpdateNotification from './components/ui/UpdateNotification';
 
 // Assessment Pages
 import GripAssessment from './pages/assessment/GripAssessment';
@@ -27,6 +27,7 @@ function App() {
       <AssessmentProvider>
         <ToastProvider>
           <DeviceAlertOverlay />
+          <UpdateNotification />
           <Routes>
             <Route path="/" element={<Login />} />
             <Route path="/dashboard" element={<Dashboard />} />

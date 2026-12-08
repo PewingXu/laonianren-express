@@ -1,18 +1,14 @@
 /**
  * 自动更新模块
  * 使用 electron-updater 实现应用在线更新
- * 更新服务器: http://sensor.bodyta.com/evaluate
+ * 更新源: GitHub Releases (PewingXu/laonianren-express)
  */
 const { autoUpdater } = require('electron-updater')
 const { ipcMain, BrowserWindow } = require('electron')
-const path = require('path')
-const fs = require('fs')
-const http = require('http')
-const https = require('https')
 
-// 更新服务器地址
-const UPDATE_SERVER_URL = 'http://sensor.bodyta.com/evaluate'
-const UPDATE_INFO_FILE = process.platform === 'darwin' ? 'latest-mac.yml' : 'latest.yml'
+// 更新源：GitHub Releases（打包时用 electron-builder --publish always 上传安装包与 latest.yml）
+const UPDATE_OWNER = 'PewingXu'
+const UPDATE_REPO = 'laonianren-express'
 
 // 更新检查间隔（毫秒）- 默认每30分钟检查一次
 const CHECK_INTERVAL = 30 * 60 * 1000
@@ -20,30 +16,6 @@ const CHECK_INTERVAL = 30 * 60 * 1000
 let checkTimer = null
 let updaterEnabled = false
 let updaterIpcRegistered = false
-
-function buildUpdateInfoUrl() {
-  return `${UPDATE_SERVER_URL.replace(/\/$/, '')}/${UPDATE_INFO_FILE}`
-}
-
-function probeUrl(url, timeoutMs = 3000) {
-  return new Promise((resolve) => {
-    const transport = url.startsWith('https:') ? https : http
-    const req = transport.request(url, { method: 'GET' }, (res) => {
-      res.resume()
-      resolve({
-        ok: res.statusCode >= 200 && res.statusCode < 300,
-        statusCode: res.statusCode
-      })
-    })
-
-    req.on('error', (err) => resolve({ ok: false, error: err.message }))
-    req.setTimeout(timeoutMs, () => {
-      req.destroy()
-      resolve({ ok: false, error: 'timeout' })
-    })
-    req.end()
-  })
-}
 
 function startAutomaticChecks(mainWindow) {
   // 启动后延迟检查更新（给应用5秒启动时间）
@@ -105,7 +77,7 @@ function registerUpdaterIpcHandlers() {
     const { app } = require('electron')
     return {
       version: app.getVersion(),
-      updateServerUrl: UPDATE_SERVER_URL,
+      releasePageUrl: `https://github.com/${UPDATE_OWNER}/${UPDATE_REPO}/releases`,
       updaterEnabled
     }
   })
@@ -119,11 +91,11 @@ function initAutoUpdater(mainWindow) {
   registerUpdaterIpcHandlers()
   updaterEnabled = true
 
-  // 配置更新源
+  // 配置更新源：GitHub Releases（仓库为公开仓库，读取 Releases 不需要令牌）
   autoUpdater.setFeedURL({
-    provider: 'generic',
-    url: UPDATE_SERVER_URL,
-    channel: 'latest'
+    provider: 'github',
+    owner: UPDATE_OWNER,
+    repo: UPDATE_REPO,
   })
 
   // 禁用自动下载，让用户确认后再下载
@@ -209,15 +181,8 @@ function initAutoUpdater(mainWindow) {
     })
   })
 
-  const updateInfoUrl = buildUpdateInfoUrl()
-  probeUrl(updateInfoUrl).then((result) => {
-    if (!result.ok) {
-      const reason = result.statusCode || result.error || 'unknown'
-      console.warn(`[updater] update source unavailable, skipping auto check: ${updateInfoUrl} (${reason})`)
-      return
-    }
-    startAutomaticChecks(mainWindow)
-  })
+  // 直接开始自动检查。离线时 checkForUpdates 会抛错，交给上面的 error 事件记录，不影响应用使用。
+  startAutomaticChecks(mainWindow)
 }
 
 /**

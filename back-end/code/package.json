@@ -73,6 +73,13 @@
         ]
       }
     ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "PewingXu",
+        "repo": "laonianren-express"
+      }
+    ],
     "win": {
       "icon": "./logo",
       "forceCodeSigning": false,
