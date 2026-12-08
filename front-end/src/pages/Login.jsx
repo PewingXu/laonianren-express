@@ -37,10 +37,8 @@ export default function Login() {
 
     (async () => {
       try {
-        // 获取 serial.txt 缓存
-        const cacheRes = await fetch(`${backendBridge.httpUrl}/serialCache`)
-          .then(r => r.json())
-          .catch(() => null);
+        // 获取 serial.txt 缓存（走带令牌的统一请求封装）
+        const cacheRes = await backendBridge.getSerialCache().catch(() => null);
 
         if (cancelled) return;
 
@@ -87,13 +85,9 @@ export default function Login() {
     const trimmedKey = secretKey.trim();
     const trimmedOrg = institution.trim();
 
-    // 保存到 serial.txt
+    // 保存到 serial.txt（走带令牌的统一请求封装）
     try {
-      await fetch(`${backendBridge.httpUrl}/serialCache`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: trimmedKey, orgName: trimmedOrg }),
-      });
+      await backendBridge.saveSerialCache({ key: trimmedKey, orgName: trimmedOrg });
     } catch {
       // 保存失败不阻塞登录
     }

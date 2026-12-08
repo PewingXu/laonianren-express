@@ -387,8 +387,26 @@ class BackendBridge {
    * @param {string} fileName - CSV文件名
    * @returns {string} 下载URL
    */
-  getCsvDownloadUrl(fileName) {
-    return `${this.httpUrl}/downloadCsvFile/${encodeURIComponent(fileName)}`;
+  // 下载 CSV 通过浏览器 <a> 直接访问，无法加请求头，令牌只能带在查询参数里
+  async getCsvDownloadUrl(fileName) {
+    const token = await this._loadToken();
+    const suffix = token ? `?token=${encodeURIComponent(token)}` : '';
+    return `${this.httpUrl}/downloadCsvFile/${encodeURIComponent(fileName)}${suffix}`;
+  }
+
+  /* ─── 登录密钥缓存（后端 serial.txt）─── */
+  async getSerialCache() {
+    const res = await this._fetch(`/serialCache`);
+    return res.json();
+  }
+
+  async saveSerialCache({ key, orgName }) {
+    const res = await this._fetch(`/serialCache`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, orgName }),
+    });
+    return res.json();
   }
 
   /* ─── 历史记录 API ─── */

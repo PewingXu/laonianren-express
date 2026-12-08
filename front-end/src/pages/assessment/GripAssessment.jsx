@@ -788,7 +788,7 @@ export default function GripAssessment() {
       if (!ids.length) { alert('没有可导出的采集数据'); setCsvExporting(false); return; }
       const resp = await backendBridge.exportCsv({ assessmentIds: ids, sampleType: '1' });
       if (resp?.code === 0 && resp?.data?.fileName) {
-        const url = backendBridge.getCsvDownloadUrl(resp.data.fileName);
+        const url = await backendBridge.getCsvDownloadUrl(resp.data.fileName);
         const a = document.createElement('a');
         a.href = url; a.download = resp.data.fileName; document.body.appendChild(a); a.click(); document.body.removeChild(a);
       } else {

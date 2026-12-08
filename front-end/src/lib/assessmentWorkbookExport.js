@@ -21,7 +21,7 @@ function sanitizeFileName(value) {
 }
 
 async function fetchCsvText(backendBridge, fileName) {
-  const response = await fetch(backendBridge.getCsvDownloadUrl(fileName));
+  const response = await fetch(await backendBridge.getCsvDownloadUrl(fileName));
   if (!response.ok) {
     throw new Error(`下载 ${fileName} 失败: ${response.status}`);
   }
