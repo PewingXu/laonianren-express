@@ -73,10 +73,6 @@
         ]
       },
       {
-        "from": "db/init.db",
-        "to": "db/init.db"
-      },
-      {
         "from": "build",
         "to": "build"
       }
